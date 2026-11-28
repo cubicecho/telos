@@ -7,8 +7,8 @@ import { List } from '@/components/list';
 import { Button } from '@/components/ui/button';
 import { Trash2 } from '@/components/ui/icons';
 import { LoadState } from '@/components/ui/load-failure';
-import { formatTimestamp } from '@/lib/dates';
 import { describeError } from '@/lib/errors';
+import { formatDateTime } from '@/lib/format';
 import {
   ArchivedTodosDocument,
   DeleteTodoForGoodDocument,
@@ -107,7 +107,7 @@ export function ArchivedTodoList({
               <Text className="text-foreground/60 text-xs">
                 {[
                   todo.project?.name,
-                  todo.archivedAt ? `Archived ${formatTimestamp(todo.archivedAt)}` : null,
+                  todo.archivedAt ? `Archived ${formatDateTime(todo.archivedAt)}` : null,
                   todo.lane?.name,
                   todo.completedAt ? 'done' : null,
                 ]

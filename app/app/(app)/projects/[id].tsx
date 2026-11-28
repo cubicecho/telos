@@ -17,6 +17,7 @@ import { EmptyState } from '@/components/empty-state';
 import { PageLayout } from '@/components/page-layout';
 import { SectionHeading } from '@/components/section-heading';
 import { Button } from '@/components/ui/button';
+import { useHotkey } from '@/components/ui/hotkey';
 import { CircleAlert, Play, Upload } from '@/components/ui/icons';
 import type { InputHandle } from '@/components/ui/input';
 import { LoadFailure, LoadState } from '@/components/ui/load-failure';
@@ -25,7 +26,6 @@ import { useAi } from '@/lib/ai';
 import { useBoardUpdates } from '@/lib/board-updates';
 import { filterTodos, isFiltering, NO_FILTER, type TodoFilter } from '@/lib/filter-todos';
 import { ProjectDocument, ProjectLanesDocument, ProjectTodosDocument } from '@/lib/graphql';
-import { useHotkey } from '@/lib/hotkeys';
 
 type ProjectView = 'list' | 'board' | 'runs' | 'artifacts' | 'archived';
 
@@ -78,30 +78,30 @@ export default function ProjectScreen() {
     });
   }, []);
 
-  useHotkey('n', (event) => {
-    event.preventDefault();
-    focusAndSelect(composerRef.current);
-  });
-  useHotkey('/', (event) => {
-    event.preventDefault();
-    focusAndSelect(filterRef.current);
-  });
-  useHotkey('Escape', () => {
-    // Two steps, because they are two different wants: the first Escape gives
-    // the filter up, the second gives the field up. Clearing and blurring at
-    // once would make the common case — a typo in the query — cost a click to
-    // get back to.
-    if (isFiltering(filter)) {
-      setFilter(NO_FILTER);
-      return;
-    }
-    // The field is behind an `InputHandle` now, which offers no identity to
-    // compare against and no `blur`, so this gives up whichever text field has
-    // focus. Escape inside the composer meaning "leave the field" is the same
-    // want, so the wider reach costs nothing.
-    const active = document.activeElement;
-    if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) active.blur();
-  });
+  // `useHotkey` takes the key press from the browser, so the `n` or `/` that focuses a field is not typed into it.
+  useHotkey('n', () => focusAndSelect(composerRef.current));
+  useHotkey('/', () => focusAndSelect(filterRef.current));
+  useHotkey(
+    'Escape',
+    () => {
+      // Two steps, because they are two different wants: the first Escape gives
+      // the filter up, the second gives the field up. Clearing and blurring at
+      // once would make the common case — a typo in the query — cost a click to
+      // get back to.
+      if (isFiltering(filter)) {
+        setFilter(NO_FILTER);
+        return;
+      }
+      // The field is behind an `InputHandle` now, which offers no identity to
+      // compare against and no `blur`, so this gives up whichever text field has
+      // focus. Escape inside the composer meaning "leave the field" is the same
+      // want, so the wider reach costs nothing.
+      const active = document.activeElement;
+      if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) active.blur();
+    },
+    // Escape's whole job is to get out of a field, so it is the one key that fires while one has focus.
+    { whileTyping: true },
+  );
 
   // Asked for whatever the project's own switch says: runs are history, and a
   // project whose AI is off still has what its agents did before.

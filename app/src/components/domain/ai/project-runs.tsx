@@ -9,6 +9,7 @@ import { StatTile } from '@/components/stat-tile';
 import { Button } from '@/components/ui/button';
 import { LoadState } from '@/components/ui/load-failure';
 import { SegmentedButton, SegmentedGroup } from '@/components/ui/segmented';
+import { formatCount } from '@/lib/format';
 import { ProjectArtifactsDocument, ProjectRunsDocument } from '@/lib/graphql';
 import { type ProjectActivity, SPEND_DAYS } from './project-activity';
 import { RunRow } from './run-row';
@@ -72,17 +73,17 @@ export function ProjectRuns({
         <StatTile
           className="min-w-40 flex-1"
           label="Runs"
-          value={(spent?.count ?? 0).toLocaleString()}
+          value={formatCount(spent?.count ?? 0)}
           hint={`in ${SPEND_DAYS} days`}
           loading={!spent}
         />
         <StatTile
           className="min-w-40 flex-1"
           label="Tokens"
-          value={(sum?.totalTokens ?? 0).toLocaleString()}
+          value={formatCount(sum?.totalTokens ?? 0)}
           hint={[
-            `${(sum?.promptTokens ?? 0).toLocaleString()} in`,
-            `${(sum?.completionTokens ?? 0).toLocaleString()} out`,
+            `${formatCount(sum?.promptTokens ?? 0)} in`,
+            `${formatCount(sum?.completionTokens ?? 0)} out`,
             `${SPEND_DAYS} days`,
           ].join(', ')}
           loading={!spent}

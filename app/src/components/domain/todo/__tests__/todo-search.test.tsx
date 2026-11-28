@@ -60,7 +60,7 @@ describe('TodoSearch', () => {
       </MockedProvider>,
     );
 
-    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    fireEvent.keyDown(document, { key: 'k', code: 'KeyK', ctrlKey: true });
     const field = await screen.findByLabelText('Search todos');
     await user.type(field, 'tile');
     expect(await screen.findByText('Grout the tile')).toBeInTheDocument();

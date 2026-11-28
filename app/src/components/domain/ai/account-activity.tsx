@@ -22,8 +22,8 @@ import { CircleCheck, Play, Upload } from '@/components/ui/icons';
 import { LoadState } from '@/components/ui/load-failure';
 import { SegmentedButton, SegmentedGroup } from '@/components/ui/segmented';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { formatTimestamp } from '@/lib/dates';
 import { describeError } from '@/lib/errors';
+import { formatCount, formatDateTime } from '@/lib/format';
 import {
   AccountArchivedTodosDocument,
   AccountArtifactsDocument,
@@ -211,7 +211,7 @@ function HandedBack({ pollMs }: { pollMs: number }) {
  * @returns Its count.
  */
 function runsLine(line: SpendLineFieldsFragment): string {
-  return `${line.runs.toLocaleString()} ${line.runs === 1 ? 'run' : 'runs'}`;
+  return formatCount(line.runs, 'run');
 }
 
 /** What the runs of the window spent, in all, by project and by agent. */
@@ -235,23 +235,23 @@ function AccountSpend({ pollMs }: { pollMs: number }) {
             <StatTile
               className="min-w-40 flex-1"
               label="Runs"
-              value={(total?.runs ?? 0).toLocaleString()}
+              value={formatCount(total?.runs ?? 0)}
               hint={`in ${SPEND_DAYS} days`}
               loading={!spend}
             />
             <StatTile
               className="min-w-40 flex-1"
               label="Tokens"
-              value={(total?.totalTokens ?? 0).toLocaleString()}
-              hint={`${(total?.promptTokens ?? 0).toLocaleString()} in, ${(total?.completionTokens ?? 0).toLocaleString()} out`}
+              value={formatCount(total?.totalTokens ?? 0)}
+              hint={`${formatCount(total?.promptTokens ?? 0)} in, ${formatCount(total?.completionTokens ?? 0)} out`}
               loading={!spend}
             />
           </View>
           {query.error && !spend ? <LoadState query={query} what="the spend" count={0} /> : null}
           {/* Retention deletes old runs, so a window longer than it is not whole. */}
-          {spend?.keptSince ? (
+          {spend?.keptSince && spend.retentionDays !== null ? (
             <Text className="text-foreground/60 text-sm">
-              {`Runs are kept for ${spend.retentionDays} ${spend.retentionDays === 1 ? 'day' : 'days'}, so these figures start on ${formatTimestamp(spend.keptSince)}, not ${SPEND_DAYS} days back.`}
+              {`Runs are kept for ${formatCount(spend.retentionDays, 'day')}, so these figures start on ${formatDateTime(spend.keptSince)}, not ${SPEND_DAYS} days back.`}
             </Text>
           ) : null}
           {spend && spend.total.runs > 0 ? (
@@ -293,7 +293,7 @@ function SpendList({
             )}
             <Text className="text-foreground/60 text-xs">{runsLine(line)}</Text>
             <Text className="min-w-24 text-right text-foreground text-sm tabular-nums">
-              {`${line.totalTokens.toLocaleString()} tokens`}
+              {formatCount(line.totalTokens, 'token')}
             </Text>
           </View>
         ))}

@@ -5,9 +5,9 @@ import type { AiSetupQuery } from '@/__generated__/graphql';
 import { CardLayout } from '@/components/card-layout';
 import { CircleCheck } from '@/components/ui/icons';
 import { useAi } from '@/lib/ai';
+import { formatDuration } from '@/lib/format';
 import { AiSetupDocument } from '@/lib/graphql';
 import { RUNNER_QUIET_SECONDS } from './ai-status';
-import { formatDuration } from './run-log';
 
 /** How often the checklist asks again, so a row ticks soon after the step is taken elsewhere. */
 export const SETUP_POLL_MS = 5000;

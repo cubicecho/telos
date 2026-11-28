@@ -1,8 +1,10 @@
 import { useQuery } from '@apollo/client';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Platform, Text } from 'react-native';
+import { Text } from 'react-native';
 import { CommandDialog, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
+import { useDebouncedValue } from '@/components/ui/debounced-value';
+import { useHotkey } from '@/components/ui/hotkey';
 import { LoadState } from '@/components/ui/load-failure';
 import { SearchTodosDocument } from '@/lib/graphql';
 import { cn } from '@/lib/utils';
@@ -11,6 +13,9 @@ import type { TodoSummary } from './types';
 
 /** How long typing must pause before the search goes out. */
 const DEBOUNCE_MS = 200;
+
+/** The search's shortcut: ⌘K on a Mac, Ctrl K elsewhere. */
+export const SEARCH_CHORD = 'mod+k';
 
 type Found = TodoSummary & { project: { id: string; name: string } | null };
 
@@ -22,35 +27,23 @@ type Found = TodoSummary & { project: { id: string; name: string } | null };
  * The shortcut is web's; the sidebar's "Search" row opens it everywhere.
  */
 export function useSearchShortcut(open: () => void) {
-  useEffect(() => {
-    if (Platform.OS !== 'web') return;
-    function onKey(event: KeyboardEvent) {
-      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k') {
-        event.preventDefault();
-        open();
-      }
-    }
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open]);
+  // `whileTyping`, because a chord with ⌘ or Ctrl types nothing: it opens the search from the composer too.
+  useHotkey(SEARCH_CHORD, open, { whileTyping: true });
 }
 
 export function TodoSearch({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const router = useRouter();
   const [text, setText] = useState('');
-  const [asked, setAsked] = useState('');
   const [picked, setPicked] = useState<Found | null>(null);
 
   useEffect(() => {
     if (!open) return;
     setText('');
-    setAsked('');
   }, [open]);
 
-  useEffect(() => {
-    const timer = setTimeout(() => setAsked(text.trim()), DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [text]);
+  const settled = useDebouncedValue(text, DEBOUNCE_MS).trim();
+  // An empty field asks nothing at once, so a reopened dialog does not briefly search for last time's words.
+  const asked = text.trim() === '' ? '' : settled;
 
   const query = useQuery(SearchTodosDocument, { variables: { text: asked }, skip: !open || asked === '' });
   // The last answer stays up while the next is on its way, so the list does not blink per keystroke.

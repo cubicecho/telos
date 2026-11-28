@@ -5,9 +5,10 @@ import { Platform, Text, View } from 'react-native';
 import { Activity, History, List, LogOut } from '@/components/app-icons';
 import { useHandedBackCount } from '@/components/domain/ai/ai-status';
 import { ProjectFormDialog } from '@/components/domain/project/project-form-dialog';
-import { TodoSearch, useSearchShortcut } from '@/components/domain/todo/todo-search';
+import { SEARCH_CHORD, TodoSearch, useSearchShortcut } from '@/components/domain/todo/todo-search';
 import { Sidebar as SidebarFrame, SidebarItem, SidebarSection } from '@/components/sidebar';
 import { Button } from '@/components/ui/button';
+import { chordLabel } from '@/components/ui/hotkey';
 import { Plus, Search, Settings } from '@/components/ui/icons';
 import { LoadState } from '@/components/ui/load-failure';
 import { useAi } from '@/lib/ai';
@@ -96,7 +97,7 @@ export function Sidebar() {
               label="Search"
               iconSlot={<Search />}
               // The shortcut is a web keyboard's; on device there is none to show.
-              count={Platform.OS === 'web' ? 'Ctrl K' : undefined}
+              count={Platform.OS === 'web' ? chordLabel(SEARCH_CHORD) : undefined}
               aria-label="Search todos"
               onPress={() => setSearching(true)}
             />

@@ -3,9 +3,9 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import type { RunFieldsFragment, RunSummaryFieldsFragment } from '@/__generated__/graphql';
 import { Collapsible } from '@/components/collapsible';
 import { Badge } from '@/components/ui/badge';
-import type { BadgeVariant } from '@/components/ui/badge-base';
 import { Separator } from '@/components/ui/separator';
-import { formatTimestamp } from '@/lib/dates';
+import type { StatusLook } from '@/components/ui/status-badge';
+import { formatCount, formatDateTime, formatDuration } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 // What an agent did in one run, drawn the way it happened: what it was told,
@@ -22,18 +22,14 @@ export interface RunEvent {
   text?: string | null;
 }
 
-export const RUN_STATUS: Record<string, { label: string; variant: BadgeVariant }> = {
+/** How each run status is drawn, for `StatusBadge`. A status this does not know is drawn as its own word. */
+export const RUN_STATUS: Readonly<Record<string, StatusLook>> = {
   running: { label: 'Running', variant: 'info' },
   ok: { label: 'Finished', variant: 'positive' },
   error: { label: 'Failed', variant: 'destructive' },
   stopped: { label: 'Stopped', variant: 'outline' },
   asked: { label: 'Asked', variant: 'warning' },
 };
-
-export function RunStatusBadge({ status }: { status: string }) {
-  const shown = RUN_STATUS[status] ?? { label: status, variant: 'outline' as const };
-  return <Badge variant={shown.variant}>{shown.label}</Badge>;
-}
 
 /** A dot that says "this is happening now", in the same `info` as a running run's badge. */
 export function LiveDot({ className }: { className?: string }) {
@@ -66,14 +62,14 @@ export function runSubject(run: RunSummaryFieldsFragment): string {
 
 /** When it started, how long it took, and what it spent. */
 export function describeRun(run: RunSummaryFieldsFragment): string {
-  const parts = [formatTimestamp(run.startedAt)];
+  const parts = [formatDateTime(run.startedAt)];
   const seconds = elapsedSeconds(run.startedAt, run.finishedAt);
   if (seconds !== null)
     parts.push(run.finishedAt ? `took ${formatDuration(seconds)}` : `${formatDuration(seconds)} so far`);
   if (run.totalTokens > 0) {
-    parts.push(`${run.totalTokens.toLocaleString()} tokens (${run.promptTokens} in, ${run.completionTokens} out)`);
+    parts.push(`${formatCount(run.totalTokens, 'token')} (${run.promptTokens} in, ${run.completionTokens} out)`);
   }
-  if (run.toolCalls > 0) parts.push(`${run.toolCalls} tool ${run.toolCalls === 1 ? 'call' : 'calls'}`);
+  if (run.toolCalls > 0) parts.push(formatCount(run.toolCalls, 'tool call'));
   return parts.join(' · ');
 }
 
@@ -82,13 +78,6 @@ function elapsedSeconds(from: string, to: string | null | undefined): number | n
   const end = to ? Date.parse(to) : Date.now();
   if (Number.isNaN(start) || Number.isNaN(end)) return null;
   return Math.max(0, Math.round((end - start) / 1000));
-}
-
-export function formatDuration(seconds: number): string {
-  if (seconds < 60) return `${seconds}s`;
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ${seconds % 60}s`;
-  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
 
 /** How near the bottom counts as "at the bottom", for following the log. */

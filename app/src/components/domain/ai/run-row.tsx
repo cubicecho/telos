@@ -7,9 +7,10 @@ import { ConfirmButton } from '@/components/confirm-button';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
+import { StatusBadge } from '@/components/ui/status-badge';
 import { describeError } from '@/lib/errors';
 import { CancelRunDocument, DeleteRunDocument, RunDocument } from '@/lib/graphql';
-import { describeRun, RunLog, RunStatusBadge, runSubject, runWhere } from './run-log';
+import { describeRun, RUN_STATUS, RunLog, runSubject, runWhere } from './run-log';
 
 /** How often an open, live run is asked about again. */
 export const RUN_POLL_MS = 2000;
@@ -80,7 +81,7 @@ export function RunRow({
                 {run.verdict === 'pass' ? 'Pass' : 'Fail'}
               </Badge>
             )}
-            <RunStatusBadge status={run.status} />
+            <StatusBadge status={run.status} statuses={RUN_STATUS} />
           </>
         }
         actionSlot={

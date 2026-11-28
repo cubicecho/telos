@@ -14,10 +14,11 @@ import { CircleCheck } from '@/components/ui/icons';
 import { LoadState } from '@/components/ui/load-failure';
 import { useAi } from '@/lib/ai';
 import { describeError } from '@/lib/errors';
+import { formatCount, formatDuration } from '@/lib/format';
 import { AiHandedBackDocument, AiStatusDocument, RecentFailuresDocument, RetryTodoDocument } from '@/lib/graphql';
 import { cn } from '@/lib/utils';
 import { RunDialog } from './run-dialog';
-import { formatDuration, LiveDot } from './run-log';
+import { LiveDot } from './run-log';
 import { RunRow } from './run-row';
 
 // Where the lanes' agents stand, across every project with AI on: what waits on a
@@ -142,7 +143,7 @@ export function AiStatus({ pollMs = STATUS_POLL_MS }: { pollMs?: number }) {
             key={state.state}
             className="min-w-32 flex-1"
             label={state.label}
-            value={counts[state.tally].toLocaleString()}
+            value={formatCount(counts[state.tally])}
             loading={!status}
             onPress={state.state === WorkState.Done ? undefined : () => setFocus(state.state)}
             selected={focus === state.state}
@@ -305,7 +306,7 @@ function RunnerLine({ seenAt, loaded }: { seenAt: string | null | undefined; loa
   const quiet = seconds === null || seconds > RUNNER_QUIET_SECONDS;
   return (
     <View className="flex-row items-center gap-2">
-      {quiet ? <View aria-hidden className="size-2 rounded-full bg-warning" /> : <LiveDot />}
+      {quiet ? <Badge variant="warning" className="shrink-0 self-center" /> : <LiveDot />}
       <Text className="text-foreground/60 text-sm">
         {seconds === null
           ? 'The runner has not asked for work since the server started. Nothing will be picked up until it does.'

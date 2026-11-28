@@ -13,6 +13,7 @@ import { Field, FieldContent, FieldDescription, FieldLegend, FieldSet, FieldTitl
 import { Form } from '@/components/ui/form';
 import { KeyRound, Plus, Settings, Trash2 } from '@/components/ui/icons';
 import { LoadState } from '@/components/ui/load-failure';
+import { SecretReveal } from '@/components/ui/secret-reveal';
 import { Switch } from '@/components/ui/switch';
 import { formatShortDate } from '@/lib/dates';
 import { describeError } from '@/lib/errors';
@@ -306,11 +307,7 @@ function CreateApiKeyDialog({ open, onOpenChange }: { open: boolean; onOpenChang
         description="Copy it now. Only a hash is kept, so it cannot be shown again."
         size="sm"
         footerActionsSlot={<Button onPress={() => onOpenChange(false)} content="Done" />}
-        contentSlot={
-          <Text selectable className="rounded-md bg-foreground/10 px-3 py-2 font-mono text-foreground text-sm">
-            {minted}
-          </Text>
-        }
+        contentSlot={<SecretReveal value={minted} label="API key" />}
       />
     );
   }

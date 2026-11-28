@@ -7,6 +7,7 @@ import { ComboboxField } from '@/components/ui/combobox-field';
 import { FieldWrapper, useFieldContext } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { describeError } from '@/lib/errors';
+import { formatCount } from '@/lib/format';
 import { AgentModelsDocument } from '@/lib/graphql';
 import { withOrphanOptions } from '@/lib/select-options';
 
@@ -179,7 +180,7 @@ export function ModelField({
           value: model.id,
           label: model.id,
           className: 'font-mono',
-          meta: model.contextLength ? `${model.contextLength.toLocaleString()} ctx` : undefined,
+          meta: model.contextLength ? `${formatCount(model.contextLength)} ctx` : undefined,
         })),
         value.trim() === '' ? [] : [value],
       ),
