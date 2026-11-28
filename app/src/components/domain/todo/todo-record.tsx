@@ -3,16 +3,17 @@ import { type ReactNode, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 import type { RunSummaryFieldsFragment, TodoNoteFieldsFragment } from '@/__generated__/graphql';
 import { RunDialog } from '@/components/domain/ai/run-dialog';
-import { describeRun, RunStatusBadge } from '@/components/domain/ai/run-log';
+import { describeRun, RUN_STATUS } from '@/components/domain/ai/run-log';
 import { List } from '@/components/list';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Pencil, Trash2 } from '@/components/ui/icons';
 import { LoadState } from '@/components/ui/load-failure';
+import { StatusBadge } from '@/components/ui/status-badge';
 import { Textarea } from '@/components/ui/textarea';
 import { useAi } from '@/lib/ai';
-import { formatTimestamp } from '@/lib/dates';
 import { describeError } from '@/lib/errors';
+import { formatDateTime } from '@/lib/format';
 import {
   AnswerTodoDocument,
   CardMarksDocument,
@@ -158,8 +159,8 @@ function ThreadNote({
     >
       <View className="flex-row items-center gap-2">
         <Text className="flex-1 text-foreground/60 text-xs">
-          {actorName(note.actorKind)} · {formatTimestamp(note.createdAt)}
-          {note.editedAt ? ` · edited ${formatTimestamp(note.editedAt)}` : ''}
+          {actorName(note.actorKind)} · {formatDateTime(note.createdAt)}
+          {note.editedAt ? ` · edited ${formatDateTime(note.editedAt)}` : ''}
         </Text>
         {note.kind === PLAIN_NOTE ? null : note.kind === QUESTION ? (
           <Badge variant={answerSlot ? 'warning' : 'secondary'} className="self-center">
@@ -428,7 +429,7 @@ export function TodoHistory({ todoId, runs = [] }: { todoId: string; runs?: read
                 <Text className="text-foreground text-sm">
                   {run.agent?.name ?? 'A deleted agent'} worked it in {run.lane?.name ?? 'a deleted lane'}
                 </Text>
-                <RunStatusBadge status={run.status} />
+                <StatusBadge status={run.status} statuses={RUN_STATUS} />
               </View>
               {run.error ? <Text className="text-negative text-sm">{run.error}</Text> : null}
               <Text className="text-foreground/60 text-xs">{describeRun(run)}</Text>
@@ -439,7 +440,7 @@ export function TodoHistory({ todoId, runs = [] }: { todoId: string; runs?: read
               <Text className="text-foreground text-sm">{describe(event)}</Text>
               {event.reason ? <Text className="text-foreground/60 text-sm">“{event.reason}”</Text> : null}
               <Text className="text-foreground/60 text-xs">
-                {actorName(event.actorKind)} · {formatTimestamp(event.at)}
+                {actorName(event.actorKind)} · {formatDateTime(event.at)}
               </Text>
               <ViewRun runId={event.runId} projectAi={projectAi} />
             </View>

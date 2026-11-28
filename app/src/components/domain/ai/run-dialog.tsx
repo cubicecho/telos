@@ -3,9 +3,10 @@ import { useEffect } from 'react';
 import { Text, View } from 'react-native';
 import { DialogLayout } from '@/components/dialog-layout';
 import { Spinner } from '@/components/ui/spinner';
+import { StatusBadge } from '@/components/ui/status-badge';
 import { describeError } from '@/lib/errors';
 import { RunDocument } from '@/lib/graphql';
-import { describeRun, RunLog, RunStatusBadge, runWhere } from './run-log';
+import { describeRun, RUN_STATUS, RunLog, runWhere } from './run-log';
 import { RUN_POLL_MS } from './run-row';
 
 /**
@@ -48,7 +49,7 @@ export function RunDialog({
       contentSlot={
         run ? (
           <View className="gap-3">
-            <RunStatusBadge status={run.status} />
+            <StatusBadge status={run.status} statuses={RUN_STATUS} />
             <RunLog run={run} />
           </View>
         ) : query.error ? (

@@ -69,7 +69,7 @@ describe('TodoFilterBar', () => {
   it('treats a sort as not narrowing, so it draws no count', () => {
     bar({ sort: 'due' }, 3);
     expect(screen.queryByText(/of 3 todos/)).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
   });
 
   it('switches the sort and says which way it is', async () => {
@@ -86,10 +86,10 @@ describe('TodoFilterBar', () => {
 
   it('clears everything at once, and only offers to while there is something to clear', async () => {
     const user = userEvent.setup();
-    expect(screen.queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
 
     const onChange = bar({ text: 'a', labelId: URGENT.id, sort: 'due' }, 1);
-    await user.click(screen.getByRole('button', { name: 'Clear' }));
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
 
     expect(onChange).toHaveBeenCalledWith(NO_FILTER);
   });

@@ -4,10 +4,11 @@ import { Text, View } from 'react-native';
 import { DialogLayout } from '@/components/dialog-layout';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
+import { StatusBadge } from '@/components/ui/status-badge';
 import { describeError } from '@/lib/errors';
 import { CancelRunDocument, RunDocument } from '@/lib/graphql';
 import type { LiveRun } from './project-activity';
-import { describeRun, RUN_STATUS, RunLog, RunStatusBadge, runWhere } from './run-log';
+import { describeRun, RUN_STATUS, RunLog, runWhere } from './run-log';
 import { RUN_POLL_MS } from './run-row';
 
 /**
@@ -88,7 +89,7 @@ export function WatchRunDialog({
           {run ? (
             <>
               <View className="flex-row items-center gap-2">
-                <RunStatusBadge status={run.status} />
+                <StatusBadge status={run.status} statuses={RUN_STATUS} />
                 {running ? null : (
                   <Text className="text-foreground/60 text-sm">
                     {`${RUN_STATUS[run.status]?.label ?? run.status}. Nothing has picked the todo up since.`}

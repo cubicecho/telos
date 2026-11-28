@@ -12,6 +12,7 @@ import { LaneMenuItems } from '@/components/domain/lane/lane-picker';
 import { useMoveTodo } from '@/components/domain/lane/use-move-todo';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { isTyping, matchesChord } from '@/components/ui/hotkey';
 import { Pencil } from '@/components/ui/icons';
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/components/ui/menu';
 import { bumpProjectCounts, type CachedLane, laneForCompletion, updateProjectTodos } from '@/lib/cache';
@@ -25,7 +26,6 @@ import {
   RemoveTodoDependencyDocument,
   ReopenTodoDocument,
 } from '@/lib/graphql';
-import { isTyping } from '@/lib/hotkeys';
 import { laneLock } from '@/lib/lanes';
 import { cn, HOVER_REVEAL } from '@/lib/utils';
 import { DependencyMenuItems } from './dependency-picker';
@@ -164,8 +164,7 @@ export function TodoRow({
   }
 
   function onRowKeyDown(event: KeyboardEvent) {
-    if (event.key !== 'e' || event.metaKey || event.ctrlKey || event.altKey) return;
-    if (isTyping(event.target)) return;
+    if (matchesChord(event, 'e') === false || isTyping(event.target)) return;
     event.preventDefault();
     setEditing(true);
   }

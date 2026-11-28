@@ -1,14 +1,16 @@
 import { forwardRef } from 'react';
-import { Text, View } from 'react-native';
+import { Text } from 'react-native';
 import { Tag } from '@/components/app-icons';
+import { FilterBar } from '@/components/filter-bar';
 import { Button } from '@/components/ui/button';
 import { ColorDot } from '@/components/ui/color-dot';
-import { Check, X } from '@/components/ui/icons';
+import { Check } from '@/components/ui/icons';
 import type { InputHandle } from '@/components/ui/input';
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/components/ui/menu';
 import { SearchInput } from '@/components/ui/search-input';
 import { SegmentedButton, SegmentedGroup } from '@/components/ui/segmented';
 import { isFiltering, labelsInUse, NO_FILTER, type TodoFilter } from '@/lib/filter-todos';
+import { formatCount } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { TodoSummary } from './types';
 
@@ -41,10 +43,17 @@ export const TodoFilterBar = forwardRef<
   const pickLabel = (labelId: string | null) => onChange({ ...filter, labelId });
   const tick = (on: boolean) => (on ? <Check className="h-3.5 w-3.5" /> : null);
 
+  // Only while filtering. A count on an unfiltered list is noise, but on a filtered one it is the
+  // difference between "this project is empty" and "nothing here matches what you typed".
+  const status = matched === 0 ? 'No todos match.' : `${matched} of ${formatCount(todos.length, 'todo')}.`;
+
   return (
-    <View className="gap-2">
-      <View className="flex-row flex-wrap items-center gap-2">
-        <View className="min-w-48 flex-1">
+    <FilterBar
+      isFiltered={active}
+      onClear={() => onChange(NO_FILTER)}
+      status={active ? status : undefined}
+      contentSlot={
+        <>
           <SearchInput
             ref={ref}
             label="Filter todos by title or description"
@@ -52,75 +61,58 @@ export const TodoFilterBar = forwardRef<
             value={filter.text}
             placeholder="Filter todos…  (press /)"
             onChangeText={(text) => onChange({ ...filter, text })}
+            wrapperClassName="min-w-48 flex-1"
           />
-        </View>
 
-        {/* One of N, and the menu closes on the pick. */}
-        <Menu>
-          <MenuTrigger asChild>
-            <Button
-              variant="outline"
-              size="sm"
-              className={cn('gap-2', selected && 'border-active')}
-              aria-label="Filter by label"
-              iconSlot={selected ? <ColorDot color={selected.color} size="sm" /> : <Tag className="h-4 w-4" />}
-              content={selected ? selected.name : 'Label'}
-            />
-          </MenuTrigger>
-          <MenuContent align="start" className="w-56">
-            {labels.length === 0 ? (
-              <Text className="px-2 py-3 text-center text-foreground/60 text-sm">
-                No labels on this project's todos.
-              </Text>
-            ) : (
-              <>
-                <MenuItem label="Any label" onSelect={() => pickLabel(null)} trailing={tick(filter.labelId === null)} />
-                <MenuSeparator />
-                {labels.map((label) => (
+          {/* One of N, and the menu closes on the pick. */}
+          <Menu>
+            <MenuTrigger asChild>
+              <Button
+                variant="outline"
+                size="sm"
+                className={cn('gap-2', selected && 'border-active')}
+                aria-label="Filter by label"
+                iconSlot={selected ? <ColorDot color={selected.color} size="sm" /> : <Tag className="h-4 w-4" />}
+                content={selected ? selected.name : 'Label'}
+              />
+            </MenuTrigger>
+            <MenuContent align="start" className="w-56">
+              {labels.length === 0 ? (
+                <Text className="px-2 py-3 text-center text-foreground/60 text-sm">
+                  No labels on this project's todos.
+                </Text>
+              ) : (
+                <>
                   <MenuItem
-                    key={label.id}
-                    iconSlot={<ColorDot color={label.color} size="sm" />}
-                    label={label.name}
-                    onSelect={() => pickLabel(label.id)}
-                    trailing={tick(filter.labelId === label.id)}
+                    label="Any label"
+                    onSelect={() => pickLabel(null)}
+                    trailing={tick(filter.labelId === null)}
                   />
-                ))}
-              </>
-            )}
-          </MenuContent>
-        </Menu>
+                  <MenuSeparator />
+                  {labels.map((label) => (
+                    <MenuItem
+                      key={label.id}
+                      iconSlot={<ColorDot color={label.color} size="sm" />}
+                      label={label.name}
+                      onSelect={() => pickLabel(label.id)}
+                      trailing={tick(filter.labelId === label.id)}
+                    />
+                  ))}
+                </>
+              )}
+            </MenuContent>
+          </Menu>
 
-        <SegmentedGroup
-          aria-label="Sort"
-          value={filter.sort}
-          onValueChange={(sort) => onChange({ ...filter, sort: sort === 'due' ? 'due' : 'manual' })}
-        >
-          <SegmentedButton value="manual">Manual order</SegmentedButton>
-          <SegmentedButton value="due">By due date</SegmentedButton>
-        </SegmentedGroup>
-
-        {active ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="gap-2"
-            onPress={() => onChange(NO_FILTER)}
-            iconSlot={<X className="h-4 w-4" />}
-            content="Clear"
-          />
-        ) : null}
-      </View>
-
-      {/* Only while filtering. A count on an unfiltered list is noise, but on a
-          filtered one it is the difference between "this project is empty" and
-          "nothing here matches what you typed". */}
-      {active ? (
-        <Text className="text-foreground/60 text-xs" aria-live="polite">
-          {matched === 0
-            ? 'No todos match.'
-            : `${matched} of ${todos.length} ${todos.length === 1 ? 'todo' : 'todos'}.`}
-        </Text>
-      ) : null}
-    </View>
+          <SegmentedGroup
+            aria-label="Sort"
+            value={filter.sort}
+            onValueChange={(sort) => onChange({ ...filter, sort: sort === 'due' ? 'due' : 'manual' })}
+          >
+            <SegmentedButton value="manual">Manual order</SegmentedButton>
+            <SegmentedButton value="due">By due date</SegmentedButton>
+          </SegmentedGroup>
+        </>
+      }
+    />
   );
 });

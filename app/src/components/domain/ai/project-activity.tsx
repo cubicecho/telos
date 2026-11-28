@@ -2,6 +2,7 @@ import { useQuery } from '@apollo/client';
 import { useMemo } from 'react';
 import { Text, View } from 'react-native';
 import { type ProjectActivityQuery, WorkState } from '@/__generated__/graphql';
+import { formatCount } from '@/lib/format';
 import { ProjectActivityDocument } from '@/lib/graphql';
 import { LiveDot } from './run-log';
 
@@ -102,7 +103,7 @@ export function ProjectActivityLine({ activity }: { activity: ProjectActivity })
   const asked = activity.asked.size;
   const tokens = activity.spent.sum?.totalTokens ?? 0;
   const runs = activity.spent.count;
-  const spend = `${runs.toLocaleString()} ${runs === 1 ? 'run' : 'runs'} and ${tokens.toLocaleString()} tokens in ${SPEND_DAYS} days`;
+  const spend = `${formatCount(runs, 'run')} and ${formatCount(tokens, 'token')} in ${SPEND_DAYS} days`;
   return (
     <View className="flex-row items-center gap-2">
       {running > 0 ? <LiveDot /> : null}

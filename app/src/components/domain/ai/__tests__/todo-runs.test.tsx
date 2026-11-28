@@ -44,7 +44,7 @@ describe('TodoRuns', () => {
     expect(within(items[0]).getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
     expect(within(items[1]).getByText('Finished')).toBeInTheDocument();
     expect(within(items[1]).queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
-    expect(within(items[1]).getByText(/took 1m 0s/)).toBeInTheDocument();
+    expect(within(items[1]).getByText(/took 1m · 1,200 tokens/)).toBeInTheDocument();
     expect(within(items[1]).getByText(/1,200 tokens/)).toBeInTheDocument();
   });
 
