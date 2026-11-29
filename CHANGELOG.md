@@ -1,3 +1,17 @@
+# [12.0.0](https://github.com/cubicecho/telos/compare/v11.4.0...v12.0.0) (2026-11-29)
+
+
+* feat!: sign in through providers kept by the OIDC pairing plugin ([17ca82b](https://github.com/cubicecho/telos/commit/17ca82b321d564769891d0f4e3c1271d758bff6d))
+
+
+### BREAKING CHANGES
+
+* an OIDC_ISSUER provider's redirect URI is now
+<SERVER_URL>/api/auth/sso/callback/oidc instead of
+<SERVER_URL>/api/auth/callback/oidc: register the new one at the provider.
+OIDC_CLIENT_SECRET is now required with OIDC_ISSUER, since @better-auth/sso
+has no public clients, and preflight refuses to start without it.
+
 # [11.4.0](https://github.com/cubicecho/telos/compare/v11.3.2...v11.4.0) (2026-11-20)
 
 
