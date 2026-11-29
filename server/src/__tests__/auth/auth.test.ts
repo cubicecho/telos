@@ -70,7 +70,7 @@ describe('signInMagicLink', () => {
 
   it('refuses when the instance has no way to send links', async () => {
     // No SMTP_URL and no capturing fake: the instance was built without the magic-link plugin.
-    const noMail = createClient(db, null, { auth: createAuth(db, { secret: TEST_SECRET, oidc: null }) });
+    const noMail = createClient(db, null, { auth: createAuth(db, { secret: TEST_SECRET }) });
     const error = await noMail.expectError(REQUEST, { email: 'nomail@example.com' });
     expect(error.code).toBe('BAD_USER_INPUT');
     expect(error.message).toContain('SMTP_URL');
@@ -196,8 +196,10 @@ describe('signOut', () => {
 
 describe('authConfig', () => {
   it('says which ways of signing in the instance offers', async () => {
-    const data = await anonymous.expectOk(`{ authConfig { secureLocalNet magicLink sso { name } } }`);
-    expect(data.authConfig).toEqual({ secureLocalNet: false, magicLink: true, sso: null });
+    const data = await anonymous.expectOk(
+      `{ authConfig { secureLocalNet magicLink ssoProviders { name } sso { name } } }`,
+    );
+    expect(data.authConfig).toEqual({ secureLocalNet: false, magicLink: true, ssoProviders: [], sso: null });
     process.env.SECURE_LOCAL_NET = 'true';
     const local = await anonymous.expectOk(`{ authConfig { secureLocalNet } }`);
     expect(local.authConfig.secureLocalNet).toBe(true);

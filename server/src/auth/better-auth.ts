@@ -1,22 +1,15 @@
 import { apiKey } from '@better-auth/api-key';
+import { oidcPairingPlugins, type PinnedProvider } from '@cubicecho/better-auth-oidc-pairing';
 import type { DB } from '@telos/db';
 import * as dbSchema from '@telos/db/schema';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { bearer, genericOAuth, magicLink, oneTimeToken } from 'better-auth/plugins';
+import { bearer, magicLink } from 'better-auth/plugins';
 import { seedPrompts } from '../agents/prompts.ts';
-import {
-  appLink,
-  appUrl,
-  authSecret,
-  OIDC_PROVIDER_ID,
-  type OidcConfig,
-  oidcConfig,
-  serverUrl,
-  smtpConfigured,
-} from '../core/config.ts';
+import { appLink, appUrl, authSecret, serverUrl, smtpConfigured } from '../core/config.ts';
 import { AUTH_DEFAULTS } from '../core/defaults.ts';
-import { claimFirstAdmin } from '../instance/settings.ts';
+import { claimFirstAdmin, mayChangeSignIn, openSetupWindow } from '../instance/settings.ts';
+import { forgetDeviceClient, registerDeviceClient } from '../sso/device-client.ts';
 import { sendMagicLinkEmail } from './email.ts';
 
 // Sessions, magic links, OIDC sign-in and API keys, all through better-auth.
@@ -24,12 +17,23 @@ import { sendMagicLinkEmail } from './email.ts';
 // `auth.api` directly, and the bearer plugin is what lets a request carry its
 // session as `Authorization: Bearer <token>`. The one exception is OIDC, whose
 // two browser redirects http/sso.ts serves over HTTP.
+//
+// OIDC providers are @better-auth/sso rows, kept by
+// @cubicecho/better-auth-oidc-pairing: the environment's (OIDC_ISSUER, passed
+// as `pinned`) and any paired from a setup URL. A pairing is a row the plugin
+// reads per sign-in, so the instance is built once, at boot, and never rebuilt.
 
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_DAY = 24 * 60 * 60;
 
 /** better-auth's id for the magic-link plugin. */
 const MAGIC_LINK_PLUGIN_ID = 'magic-link';
+/** What Telos asks providers to call it when it registers. */
+const CLIENT_NAME = 'Telos';
+/** The app's page that spends the one-time token an OIDC sign-in ends with. */
+const SIGNED_IN_PATH = '/auth/sso';
+/** The login page, which reads `?error=` and says signing in failed. */
+const FAILED_PATH = '/login';
 
 /** What the API keys this server mints start with, so a leaked one is recognisable. */
 export const API_KEY_PREFIX = 'telos_';
@@ -51,8 +55,19 @@ export interface AuthOptions {
    * `sendMagicLinkEmail` when SMTP_URL is set, and no links at all otherwise.
    */
   sendMagicLink?: ((link: MagicLink) => Promise<void>) | undefined;
-  /** The OIDC provider to sign in with. Defaults to the one the environment names (config.ts). */
-  oidc?: OidcConfig | null | undefined;
+  /**
+   * The provider set in the environment (config.ts `oidcConfig`), or null for none, which removes one
+   * written before. Left out, the environment's provider row is not touched at all: only the instance
+   * `index.ts` builds passes it, so an instance built for anything else (describing the GraphQL fields, a
+   * test) can never delete the real one's row. Every instance on one database must agree on it.
+   */
+  pinned?: PinnedProvider | null | undefined;
+  /**
+   * When the server started, which opens the setup window (instance/settings.ts). `index.ts` passes the
+   * time it captured at boot; a test passes one long ago to play an instance whose window has closed.
+   * Defaults to now.
+   */
+  startedAt?: Date | undefined;
 }
 
 /**
@@ -61,10 +76,10 @@ export interface AuthOptions {
  *
  * @param db - The database users, sessions and pending links are kept in.
  * @param [options] - Test overrides.
- * @returns The auth instance.
+ * @returns The auth instance, with the setup window its pairing rule is checked against.
  */
 export function createAuth(db: DB, options: AuthOptions = {}) {
-  const oidc = options.oidc === undefined ? oidcConfig() : options.oidc;
+  const setupWindow = openSetupWindow(options.startedAt ?? new Date());
   const deliver = options.sendMagicLink ?? (smtpConfigured() ? sendMagicLinkEmail : undefined);
   const magicLinkPlugins =
     deliver === undefined
@@ -78,7 +93,7 @@ export function createAuth(db: DB, options: AuthOptions = {}) {
             sendMagicLink: ({ email, token }) => deliver({ email, token, url: magicLinkUrl(token) }),
           }),
         ];
-  return betterAuth({
+  const auth = betterAuth({
     // The rc drizzle instance is keyed by relations rather than tables, so the
     // adapter cannot discover models itself: map better-auth's names onto ours.
     database: drizzleAdapter(db, {
@@ -89,28 +104,28 @@ export function createAuth(db: DB, options: AuthOptions = {}) {
         account: dbSchema.accounts,
         verification: dbSchema.verifications,
         apikey: dbSchema.apikeys,
+        ssoProvider: dbSchema.ssoProviders,
       },
     }),
     secret: options.secret ?? authSecret(),
-    // The OIDC callback is served here (http/sso.ts), which in development is not the app's origin.
+    // The OIDC routes are served here (http/sso.ts), which in development is not the app's origin.
     baseURL: serverUrl(),
-    // So a sign-in may finish on the app's pages when they are another origin.
+    // So a sign-in may finish on the app's pages when they are another origin. better-auth merges this
+    // with the pairing plugin's own list, the paired providers' origins.
     trustedOrigins: [new URL(appUrl()).origin],
     // Every id column is a uuid, and existing users keep theirs.
     advanced: { database: { generateId: 'uuid' } },
     session: { expiresIn: AUTH_DEFAULTS.sessionTtlDays * SECONDS_PER_DAY },
-    // An address the OIDC provider vouches for (email_verified) signs in to the
-    // account that has it, even one whose address telos never checked itself:
-    // made under SECURE_LOCAL_NET, or before sessions moved to better-auth.
-    // The provider is the operator's own, so its word on an address is good.
-    ...(oidc ? { account: { accountLinking: { requireLocalEmailVerified: false } } } : {}),
     // Where an OIDC callback goes when it cannot tell where the sign-in came
     // from (no state, or state that cannot be read): the login page, which
     // shows the error, rather than better-auth's own error page.
-    onAPIError: { errorURL: appLink('/login') },
+    onAPIError: { errorURL: appLink(FAILED_PATH) },
     // Every way an account is made (a link, SECURE_LOCAL_NET, OIDC) goes through
     // better-auth's adapter, so this is the one place the first one becomes the
-    // admin, and every one gets the prompts an account starts with.
+    // admin, and every one gets the prompts an account starts with. There is no
+    // `before` hook: an OIDC account's blank name is the pairing plugin's to
+    // fill in (`name`, else `preferred_username`, else the address's local
+    // part), so one added here must leave a blank name alone on `/sso/` paths.
     databaseHooks: {
       user: {
         create: {
@@ -131,60 +146,43 @@ export function createAuth(db: DB, options: AuthOptions = {}) {
         rateLimit: { enabled: false },
       }),
       bearer(),
-      // How an OIDC sign-in reaches the app: the callback mints one of these
-      // for the session it opened, and the app's /auth/sso screen spends it
-      // over GraphQL, as /auth/verify spends a magic token. Only the server
-      // mints them, and the session itself never rides in a URL or a cookie.
-      oneTimeToken({
-        expiresIn: AUTH_DEFAULTS.oneTimeTokenTtlMinutes,
-        storeToken: 'hashed',
-        disableClientRequest: true,
-        disableSetSessionCookie: true,
+      // OIDC providers: the environment's, and any paired from a setup URL in the
+      // app. A sign-in ends on the app's /auth/sso with a one-time token, which it
+      // spends over GraphQL (verifyOneTimeToken), as /auth/verify spends a magic
+      // token, so the session never rides in a URL or a cookie. An address a
+      // provider vouches for signs in to the account that has it, even one Telos
+      // never checked itself (made under SECURE_LOCAL_NET): the plugin's default.
+      ...oidcPairingPlugins({
+        clientName: CLIENT_NAME,
+        canPair: ({ userId }) => mayChangeSignIn(db, userId, setupWindow),
+        // Only when the caller said: an instance that leaves it out must not touch the environment's row.
+        ...(options.pinned === undefined ? {} : { pinned: options.pinned }),
+        // Telos's own address, under which it serves its protected resource metadata
+        // (http/protected-resource.ts): how heautou finds Telos's API to offer its admin.
+        clientMetadata: { client_uri: serverUrl() },
+        // The public client for device apps, registered with the same setup token, and deleted with the pairing.
+        afterPair: (event) => registerDeviceClient(db, event),
+        afterUnpair: (event) => forgetDeviceClient(db, event),
+        // Absolute: in development the app is not on this server's origin.
+        signedInURL: appLink(SIGNED_IN_PATH),
+        errorURL: appLink(FAILED_PATH),
+        settings: {
+          handOffTokenTtlMinutes: AUTH_DEFAULTS.oneTimeTokenTtlMinutes,
+          providerTimeoutMs: AUTH_DEFAULTS.oidcPairingTimeoutMs,
+          providerName: AUTH_DEFAULTS.oidcName,
+          maxPairedProviders: AUTH_DEFAULTS.oidcMaxProviders,
+        },
       }),
-      ...(oidc ? [oidcPlugin(oidc)] : []),
       ...magicLinkPlugins,
     ],
   });
+  // The window travels with the instance whose `canPair` it decides, so what the login page is told
+  // about it (sso/resolvers.ts) can never be another window than the one pairing is checked against.
+  return Object.assign(auth, { setupWindow });
 }
 
+/** The better-auth instance `createAuth` builds, plugins included, and its setup window. */
 export type Auth = ReturnType<typeof createAuth>;
-
-/**
- * The OIDC provider, through better-auth's generic OAuth plugin: endpoints,
- * keys and issuer come from its discovery document, the id token is checked
- * against them, and better-auth's own sign-in and callback endpoints run the
- * flow (state, PKCE, nonce).
- */
-function oidcPlugin(oidc: OidcConfig) {
-  return genericOAuth({
-    config: [
-      {
-        providerId: OIDC_PROVIDER_ID,
-        name: oidc.name,
-        discoveryUrl: `${oidc.issuer}/.well-known/openid-configuration`,
-        requireIdTokenVerification: true,
-        clientId: oidc.clientId,
-        clientSecret: oidc.clientSecret,
-        tokenEndpointAuth: { method: oidc.clientSecret ? oidc.clientAuth : 'none' },
-        pkce: true,
-        scopes: ['openid', 'profile', 'email'],
-        // Accounts have a name column that is never null; a provider may
-        // release only a username, or nothing.
-        mapProfileToUser: (profile) => ({
-          name:
-            stringClaim(profile.name) ??
-            stringClaim(profile.preferred_username) ??
-            stringClaim(profile.email)?.split('@')[0] ??
-            '',
-        }),
-      },
-    ],
-  });
-}
-
-function stringClaim(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() !== '' ? value : undefined;
-}
 
 /** The app's verify screen, which hands the token to `magicLinkVerify`. */
 export function magicLinkUrl(token: string): string {

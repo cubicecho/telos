@@ -14,6 +14,8 @@ export * from './project-labels.ts';
 export * from './projects.ts';
 export * from './prompts.ts';
 export * from './runs.ts';
+export * from './sso-device-clients.ts';
+export * from './sso-providers.ts';
 export * from './todo-dependencies.ts';
 export * from './todo-events.ts';
 export * from './todo-labels.ts';

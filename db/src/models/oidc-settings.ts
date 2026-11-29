@@ -1,10 +1,11 @@
 import { sql } from 'drizzle-orm';
 import { check, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
 
-// The OIDC provider this instance was paired with (server/src/sso/pairing.ts):
-// one row or none, owned by no user, written only by the server. OIDC_ISSUER in
-// the environment wins over it. The secret and the registration access token
-// are credentials; nothing reads them back out through the API.
+// Where a pairing was kept before the providers moved to `sso_providers`: one
+// row or none. Only the boot migration (server/src/sso/migrate.ts) reads it,
+// moves the pairing (and its device client) over and empties it. Kept for one
+// release so an instance that skips this one still moves; a later migration
+// drops it. Credentials, so not in the GraphQL schema.
 export const oidcSettings = pgTable(
   'oidc_settings',
   {

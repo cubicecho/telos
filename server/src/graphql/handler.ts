@@ -1,7 +1,7 @@
+import type { DB } from '@telos/db';
 import type { Request, Response } from 'express';
 import type { GraphQLSchema } from 'graphql';
 import { createYoga } from 'graphql-yoga';
-import type { AuthHost } from '../auth/auth-host.ts';
 import { isProduction } from '../core/config.ts';
 import type { Context } from '../core/context.ts';
 import { bearerChallenge } from '../http/protected-resource.ts';
@@ -31,10 +31,11 @@ interface ServerContext {
  *
  * @param schema - The schema to serve.
  * @param contextFor - Builds a request's context, as /mcp does too.
- * @param authHost - Where the provider in effect is, for the challenge.
+ * @param db - Where the providers are kept, for the challenge.
  * @returns The Yoga instance, callable as Express middleware.
  */
-export function createGraphQLHandler(schema: GraphQLSchema, contextFor: ContextFactory, authHost: AuthHost) {
+// biome-ignore lint/suspicious/noExplicitAny: db type varies by driver (postgres-js, PGlite in tests)
+export function createGraphQLHandler(schema: GraphQLSchema, contextFor: ContextFactory, db: DB | any) {
   return createYoga<ServerContext, Context>({
     schema,
     graphqlEndpoint: '/graphql',
@@ -43,7 +44,7 @@ export function createGraphQLHandler(schema: GraphQLSchema, contextFor: ContextF
     // Express's view of the caller, which honours TRUST_PROXY.
     context: async ({ request, req, res }) => {
       const context = await contextFor(request.headers, req?.ip);
-      const challenge = bearerChallenge(authHost, request.headers, context.actor);
+      const challenge = await bearerChallenge(db, request.headers, context.actor);
       // Node merges this with the headers Yoga writes.
       if (challenge && res && !res.headersSent) res.setHeader('WWW-Authenticate', challenge);
       return context;

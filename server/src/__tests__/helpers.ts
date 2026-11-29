@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { PinnedProvider } from '@cubicecho/better-auth-oidc-pairing';
 import { PGlite } from '@electric-sql/pglite';
 import { relations } from '@telos/db/relations';
 import * as dbSchema from '@telos/db/schema';
@@ -8,7 +9,6 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 import { type ExecutionResult, graphql } from 'graphql';
 import { expect } from 'vitest';
 import { defineAbilitiesFor } from '../auth/abilities.ts';
-import { type AuthHost, fixedAuthHost } from '../auth/auth-host.ts';
 import { type Auth, createAuth, type MagicLink } from '../auth/better-auth.ts';
 import { createRateLimiter, type RateLimiter } from '../auth/rate-limit.ts';
 import type { Actor, Context } from '../core/context.ts';
@@ -107,8 +107,6 @@ export interface ClientOptions {
   ai?: boolean | undefined;
   /** Shared across clients of one database, so a session one opens another can see. */
   auth?: Auth | undefined;
-  /** Where `auth` came from. Defaults to one that only ever holds `auth`. */
-  authHost?: AuthHost | undefined;
   /** The request's headers, for calls that hand them to better-auth (`Authorization: Bearer ...`). */
   headers?: Headers | undefined;
   /** The sign-in throttle. Share one across clients to reach its budget; a fresh, default one otherwise. */
@@ -127,17 +125,47 @@ export const TEST_IP = '127.0.0.1';
 // Its sign-in links are captured instead of sent, newest last.
 const auths = new WeakMap<object, { auth: Auth; links: MagicLink[] }>();
 
+/** What a test may change about an auth instance it builds for itself. */
+export interface TestAuthOptions {
+  /**
+   * When the server started, which opens the setup window. Pass one long enough ago to play an instance
+   * whose window has closed. Defaults to now.
+   */
+  startedAt?: Date | undefined;
+  /**
+   * The environment's OIDC provider. Every instance on one database must pass the same, since each writes
+   * or removes the provider's row. Left out by default: the environment's row is not touched.
+   */
+  pinned?: PinnedProvider | null | undefined;
+}
+
+/**
+ * An auth instance of a test's own, whose sign-in links are captured instead of sent.
+ *
+ * @param db The test database.
+ * @param options What to change.
+ * @returns The instance, and the links it was asked to deliver, newest last.
+ */
+export function createTestAuth(
+  db: TestDb,
+  { startedAt, pinned }: TestAuthOptions = {},
+): { auth: Auth; links: MagicLink[] } {
+  const links: MagicLink[] = [];
+  const auth = createAuth(db, {
+    secret: TEST_SECRET,
+    startedAt,
+    ...(pinned === undefined ? {} : { pinned }),
+    sendMagicLink: async (link) => {
+      links.push(link);
+    },
+  });
+  return { auth, links };
+}
+
 function testAuth(db: TestDb): { auth: Auth; links: MagicLink[] } {
   let built = auths.get(db);
   if (!built) {
-    const links: MagicLink[] = [];
-    const auth = createAuth(db, {
-      secret: TEST_SECRET,
-      sendMagicLink: async (link) => {
-        links.push(link);
-      },
-    });
-    built = { auth, links };
+    built = createTestAuth(db);
     auths.set(db, built);
   }
   return built;
@@ -150,11 +178,6 @@ export function authFor(db: TestDb): Auth {
 /** The sign-in links `authFor(db)` has sent, newest last. */
 export function linksFor(db: TestDb): MagicLink[] {
   return testAuth(db).links;
-}
-
-/** A host that always hands out `authFor(db)`, for a context factory. */
-export function hostFor(db: TestDb): AuthHost {
-  return fixedAuthHost(authFor(db), null);
 }
 
 // One schema per database and AI flag, as the server builds one for every
@@ -186,7 +209,7 @@ export async function sessionClient(
   userId: string,
   options: Omit<ClientOptions, 'headers'> = {},
 ): Promise<TestClient> {
-  const auth = options.authHost?.current() ?? options.auth ?? authFor(db);
+  const auth = options.auth ?? authFor(db);
   const session = await (await auth.$context).internalAdapter.createSession(userId);
   return createClient(db, userId, {
     ...options,
@@ -197,18 +220,16 @@ export async function sessionClient(
 
 export function createClient(db: TestDb, userId: string | null, options: ClientOptions = {}): TestClient {
   const { schema } = schemaFor(db, options.ai ?? false);
-  const authHost = options.authHost ?? fixedAuthHost(options.auth ?? authFor(db), null);
+  const auth = options.auth ?? authFor(db);
   const actor: Actor = options.actor ?? (userId ? { kind: 'user', userId } : { kind: 'anonymous', userId: null });
   const limiter = options.limiter ?? createRateLimiter();
   const ip = options.ip ?? TEST_IP;
 
   const run = async (query: string, variables?: Record<string, unknown>) => {
     const headers = options.headers ?? new Headers();
-    const auth = authHost.current();
     const contextValue: Context = {
       db,
       auth,
-      authHost,
       userId: actor.userId,
       actor,
       ability: defineAbilitiesFor(actor),

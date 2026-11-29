@@ -1,17 +1,17 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import type { PinnedProvider } from '@cubicecho/better-auth-oidc-pairing';
 import * as dbSchema from '@telos/db/schema';
 import { eq } from 'drizzle-orm';
 import express from 'express';
 import { type Client, createClient as createSseClient } from 'graphql-sse';
 import { type CryptoKey, exportJWK, generateKeyPair, type JWTPayload, SignJWT } from 'jose';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { fixedAuthHost } from '../../auth/auth-host.ts';
 import { ACCESS_TOKEN_TYP } from '../../auth/provider-tokens.ts';
-import { OIDC_PROVIDER_ID, type OidcConfig, oidcApiAudience, serverUrl } from '../../core/config.ts';
+import { OIDC_PROVIDER_ID, oidcApiAudience, serverUrl } from '../../core/config.ts';
 import { createApp } from '../../http/app.ts';
 import { PROTECTED_RESOURCE_PATH } from '../../http/protected-resource.ts';
-import { authFor, createTestDb, createUser, hostFor, schemaFor, type TestDb } from '../helpers.ts';
+import { createTestAuth, createTestDb, createUser, schemaFor, type TestDb } from '../helpers.ts';
 
 // Access tokens the OIDC provider issued for this API (RFC 9068), as a device
 // app (Home Assistant) sends them after the device flow: against the real app
@@ -96,21 +96,40 @@ let userId: string;
 const clients: Client[] = [];
 const originalEnv = { ...process.env };
 
-async function serve(oidc: OidcConfig | null): Promise<void> {
-  const authHost = oidc ? fixedAuthHost(authFor(db), oidc) : hostFor(db);
-  const { app } = createApp({ db, authHost, schema: schemaFor(db, false).schema, ai: false, version: '0' });
+/**
+ * Serves the app, with the environment's provider as `index.ts` would pass it.
+ *
+ * @param pinned The environment's provider, or null for none.
+ */
+async function serve(pinned: PinnedProvider | null): Promise<void> {
+  const { auth } = createTestAuth(db, { pinned });
+  // The plugin writes the environment's provider at its first request, as index.ts makes it do at boot.
+  await auth.api.listOidcProviders({ headers: new Headers() });
+  const { app } = createApp({ db, auth, schema: schemaFor(db, false).schema, ai: false, version: '0' });
   telos = createServer(app);
   base = await listen(telos);
 }
 
-function providerConfig(): OidcConfig {
+function providerConfig(): PinnedProvider {
   return {
     issuer: provider.issuer,
     clientId: 'telos',
-    clientSecret: undefined,
+    clientSecret: 'telos-secret',
     clientAuth: 'client_secret_basic',
     name: 'heautou',
   };
+}
+
+/**
+ * Keeps a provider as a pairing would, beside any other: only what the bearer check and the metadata read.
+ *
+ * @param providerId Its id, which its accounts rows carry.
+ * @param issuer Its issuer.
+ */
+async function pairProvider(providerId: string, issuer: string): Promise<void> {
+  await db
+    .insert(dbSchema.ssoProviders)
+    .values({ providerId, issuer, domain: new URL(issuer).host, source: 'paired', name: providerId });
 }
 
 async function post(query: string, token: string, variables?: Record<string, unknown>) {
@@ -294,6 +313,58 @@ describe('a live board on a provider access token', () => {
     expect((results[0] as { errors: Array<{ extensions: { code: string } }> }).errors[0].extensions.code).toBe(
       'UNAUTHENTICATED',
     );
+  });
+});
+
+describe('a paired provider beside the environment’s', () => {
+  let paired: FakeProvider;
+
+  beforeEach(async () => {
+    paired = await startProvider();
+    await serve(providerConfig());
+    await pairProvider('keycloak', paired.issuer);
+  });
+
+  afterEach(async () => {
+    await paired.close();
+  });
+
+  it('signs in the person its own accounts row links, with no restart', async () => {
+    const other = await createUser(db, 'bob@example.com');
+    await db.insert(dbSchema.accounts).values({ userId: other, providerId: 'keycloak', accountId: SUB });
+    const token = await paired.mint();
+    expect(await codeFor(token)).toBeUndefined();
+    const created = await post(CREATE_PROJECT, token);
+    const [row] = await db
+      .select({ userId: dbSchema.projects.userId })
+      .from(dbSchema.projects)
+      .where(eq(dbSchema.projects.id, created.body.data.createProject.id));
+    // The same `sub` at another provider is another person.
+    expect(row?.userId).toBe(other);
+  });
+
+  it('refuses a sub only another provider vouches for', async () => {
+    expect(await codeFor(await paired.mint())).toBe('UNAUTHENTICATED');
+  });
+
+  it('refuses its tokens once it is unpaired, with no restart', async () => {
+    const other = await createUser(db, 'bob@example.com');
+    await db.insert(dbSchema.accounts).values({ userId: other, providerId: 'keycloak', accountId: SUB });
+    const token = await paired.mint();
+    expect(await codeFor(token)).toBeUndefined();
+    await db.delete(dbSchema.ssoProviders).where(eq(dbSchema.ssoProviders.providerId, 'keycloak'));
+    expect(await codeFor(token)).toBe('UNAUTHENTICATED');
+  });
+
+  it('refuses a token naming one provider but signed by another', async () => {
+    const other = await createUser(db, 'bob@example.com');
+    await db.insert(dbSchema.accounts).values({ userId: other, providerId: 'keycloak', accountId: SUB });
+    expect(await codeFor(await provider.mint({ issuer: paired.issuer }))).toBe('UNAUTHENTICATED');
+  });
+
+  it('is named in the metadata after the environment’s provider', async () => {
+    const response = await fetch(`${base}${PROTECTED_RESOURCE_PATH}`);
+    expect((await response.json()).authorization_servers).toEqual([provider.issuer, paired.issuer]);
   });
 });
 

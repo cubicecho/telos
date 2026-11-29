@@ -29,7 +29,7 @@ import { AuthFlow, throttle } from './throttle.ts';
 export const BETTER_AUTH_OPERATIONS = [
   'signInMagicLink',
   'magicLinkVerify',
-  'verifyOneTimeToken',
+  'verifyOidcSignIn',
   'getSession',
   'listSessions',
   'signOut',
@@ -37,6 +37,12 @@ export const BETTER_AUTH_OPERATIONS = [
   'revokeSessions',
   'revokeOtherSessions',
 ];
+
+/**
+ * Fields served under another name than their endpoint's. The pairing plugin's `verifyOidcSignIn`
+ * spends what an OIDC sign-in ends with, which the app has always called `verifyOneTimeToken`.
+ */
+const FIELD_NAMES: Readonly<Record<string, string>> = { verifyOidcSignIn: 'verifyOneTimeToken' };
 
 /** Served only while the instance offers AI: keys are the AI door. */
 export const BETTER_AUTH_KEY_OPERATIONS = ['createApiKey', 'deleteApiKey'];
@@ -120,11 +126,11 @@ const magicLinkVerify: OperationOptions<Context> = {
 };
 
 /**
- * The last leg of an OIDC sign-in: the app's /auth/sso screen spends the
- * one-time token http/sso.ts put on its URL. Answers like `magicLinkVerify`,
- * with the session's bearer token, rather than better-auth's whole session row.
+ * The last leg of an OIDC sign-in, served as `verifyOneTimeToken`: the app's
+ * /auth/sso screen spends the one-time token the pairing plugin's callback put
+ * on its URL. Answers like `magicLinkVerify`, with the session's bearer token.
  */
-const verifyOneTimeToken: OperationOptions<Context> = {
+const verifyOidcSignIn: OperationOptions<Context> = {
   result: () => ({
     type: 'object',
     properties: {
@@ -135,8 +141,8 @@ const verifyOneTimeToken: OperationOptions<Context> = {
   }),
   around: async (call, next) => {
     throttle(call.context, AuthFlow.VerifyOneTimeToken);
-    const result = (await refusedAs(next, BAD_SSO_TOKEN)) as { session: { token: string }; user: { id: string } };
-    return { token: result.session.token, userId: result.user.id };
+    const result = (await refusedAs(next, BAD_SSO_TOKEN)) as { token: string; userId: string };
+    return { token: result.token, userId: result.userId };
   },
 };
 
@@ -212,12 +218,14 @@ const deleteApiKey: OperationOptions<Context> = {
  */
 export function applyBetterAuthExtension(schema: GraphQLSchema, db: DB, options: { ai: boolean }): GraphQLSchema {
   // Described from an instance that always has the magic-link plugin, so the
-  // fields do not depend on SMTP_URL, and no OIDC provider, whose discovery
-  // document describing would fetch. A request's own instance is what is called.
-  const describing = createAuth(db, { oidc: null, sendMagicLink: async () => {} });
+  // fields do not depend on SMTP_URL. It passes no `pinned`, so it never touches
+  // the environment's provider row, and building it reads nothing. A request's
+  // own instance is what is called.
+  const describing = createAuth(db, { sendMagicLink: async () => {} });
   const built = betterAuthGraphQL<Context>(describing, {
     include: options.ai ? [...BETTER_AUTH_OPERATIONS, ...BETTER_AUTH_KEY_OPERATIONS] : BETTER_AUTH_OPERATIONS,
     auth: (ctx) => ctx.auth,
+    fieldName: (operation) => FIELD_NAMES[operation.name] ?? operation.name,
     headers: (ctx) => ctx.headers,
     // All of this is a person's: a key or a run token has no session, must not
     // reach the ones its user has, and must not mint its own successor.
@@ -226,7 +234,7 @@ export function applyBetterAuthExtension(schema: GraphQLSchema, db: DB, options:
         throw forbidden('Only a signed-in person can do this');
       }
     },
-    operations: { signInMagicLink, magicLinkVerify, verifyOneTimeToken, signOut, createApiKey, deleteApiKey },
+    operations: { signInMagicLink, magicLinkVerify, verifyOidcSignIn, signOut, createApiKey, deleteApiKey },
   });
   return applyBetterAuthGraphQL(schema, built);
 }

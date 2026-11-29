@@ -3,7 +3,8 @@ import type { DB } from '@telos/db';
 import cors from 'cors';
 import express, { type Express } from 'express';
 import type { GraphQLSchema } from 'graphql';
-import type { AuthHost } from '../auth/auth-host.ts';
+import type { Auth } from '../auth/better-auth.ts';
+import { createProviderTokens } from '../auth/provider-tokens.ts';
 import { createRateLimiter, type RateLimiter } from '../auth/rate-limit.ts';
 import { runnerKey, trustProxy } from '../core/config.ts';
 import { HTTP_DEFAULTS } from '../core/defaults.ts';
@@ -18,8 +19,8 @@ import { createStaticHandler } from './static.ts';
 export interface AppDeps {
   // biome-ignore lint/suspicious/noExplicitAny: db type varies by driver (postgres-js, PGlite in tests)
   db: DB | any;
-  /** Hands out the current auth instance; pairing a provider rebuilds it. */
-  authHost: AuthHost;
+  /** The auth instance, built once at boot. Pairing a provider writes a row it reads, never a new instance. */
+  auth: Auth;
   /** The schema both doors serve (graphql/schema.ts in production). */
   schema: GraphQLSchema;
   /** Whether the server offers AI (config.ts `aiAvailable`). */
@@ -54,7 +55,7 @@ export interface BuiltApp {
  */
 export function createApp({
   db,
-  authHost,
+  auth,
   schema,
   ai,
   version,
@@ -65,9 +66,11 @@ export function createApp({
   // Which proxy hops may set X-Forwarded-For. `req.ip` keys the sign-in throttle.
   app.set('trust proxy', trustProxy());
   app.use(cors());
-  const contextFor = createContextFactory(db, authHost, limiter, { ai, runnerKey: runnerKey() });
+  // Built once: it keeps each provider's keys between tokens, and reads the providers per token.
+  const providerTokens = createProviderTokens(db);
+  const contextFor = createContextFactory(db, auth, limiter, { ai, runnerKey: runnerKey(), providerTokens });
 
-  const graphql = createGraphQLHandler(schema, contextFor, authHost);
+  const graphql = createGraphQLHandler(schema, contextFor, db);
   // Yoga reads a body Express already parsed, so this is where the size cap goes. Over it: 413.
   app.use(graphql.graphqlEndpoint, express.json({ limit: HTTP_DEFAULTS.bodyLimit }));
   // `all`, not `use`: a mounted `use` strips the path, and Yoga matches graphqlEndpoint itself.
@@ -75,9 +78,9 @@ export function createApp({
 
   const mcp = mountMcp(app, { ai, db, schema, contextFor, version });
   // Always mounted: a provider can be paired while the server runs.
-  mountSso(app, authHost);
-  // Where a device app learns which provider issues tokens for this API (RFC 9728).
-  mountProtectedResource(app, authHost);
+  mountSso(app, auth);
+  // Where a device app learns which providers issue tokens for this API (RFC 9728).
+  mountProtectedResource(app, db);
   app.get('/healthz', (_req, res) => {
     res.json({ ok: true });
   });

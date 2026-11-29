@@ -1,6 +1,5 @@
 import type { DB } from '@telos/db';
 import type { CallerAbility } from '../auth/abilities.ts';
-import type { AuthHost } from '../auth/auth-host.ts';
 import type { Auth } from '../auth/better-auth.ts';
 import type { RateLimiter } from '../auth/rate-limit.ts';
 import type { Loaders } from '../graphql/loaders.ts';
@@ -55,10 +54,8 @@ export interface Actor {
  */
 export interface Context {
   db: DB;
-  /** The auth instance this request uses: `authHost.current()` when it began. */
+  /** The auth instance, built once at boot; auth resolvers call `ctx.auth.api.*`. */
   auth: Auth;
-  /** Where `auth` came from, for the writes that change the OIDC provider and must rebuild it. */
-  authHost: AuthHost;
   userId: string | null;
   actor: Actor;
   /** What `actor` may do: `defineAbilitiesFor(actor)`, built once with the context. */

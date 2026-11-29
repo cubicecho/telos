@@ -119,13 +119,13 @@ export const RunOutcomeEnum = serverEnum(
   'How a run ended: OK, ERROR, STOPPED, or ASKED (its agent asked a person something, and the result carries the question).',
 );
 
-/** Where the instance's OIDC provider comes from (oidc-settings.ts). */
-export const SSO_SOURCES = ['env', 'paired', 'none'] as const;
+/** Where a sign-in provider comes from: the pairing plugin's `ProviderSource` values (sso/resolvers.ts). */
+export const SSO_SOURCES = ['paired', 'env'] as const;
 export type SsoSource = (typeof SSO_SOURCES)[number];
 export const SsoSourceEnum = serverEnum(
   'SsoSource',
   SSO_SOURCES,
-  "Where the instance's OIDC provider comes from: ENV (OIDC_ISSUER, read-only from the app), PAIRED (from a setup URL) or NONE.",
+  "Where a sign-in provider comes from: PAIRED (from a setup URL) or ENV (OIDC_ISSUER, changed only in the server's environment).",
 );
 
 /**

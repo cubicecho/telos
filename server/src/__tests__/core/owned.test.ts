@@ -7,7 +7,7 @@ import type { Actor, Context } from '../../core/context.ts';
 import { loadAiProject, loadAiTodo, loadOwnedLane, loadOwnedProject, loadOwnedTodo } from '../../core/owned.ts';
 import { createLoaders } from '../../graphql/loaders.ts';
 import { type Board, createBoard } from '../board.ts';
-import { authFor, createTestDb, createUser, hostFor, TEST_IP, type TestDb } from '../helpers.ts';
+import { authFor, createTestDb, createUser, TEST_IP, type TestDb } from '../helpers.ts';
 
 // The hand-written lookups follow tenancy's `reachable()`, the scope generated
 // CRUD runs under. For a person that is their own rows, as it always was. For
@@ -22,7 +22,6 @@ function contextFor(actor: Actor): Context {
   return {
     db,
     auth: authFor(db),
-    authHost: hostFor(db),
     userId: actor.userId,
     actor,
     ability: defineAbilitiesFor(actor),

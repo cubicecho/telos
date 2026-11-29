@@ -15,8 +15,9 @@ services:
       DATABASE_URL: postgres://telos:${POSTGRES_PASSWORD:-telos}@postgres:5432/telos
       APP_URL: ${APP_URL:-http://localhost:3001}
       # At least one way to sign in: SMTP_URL to email links, an OIDC provider
-      # (paired from the login page, or OIDC_ISSUER), or SECURE_LOCAL_NET on a
-      # private network. See "Signing in" in the README.
+      # (paired from the login page, or OIDC_ISSUER with its client secret and
+      # <SERVER_URL>/api/auth/sso/callback/oidc registered as its redirect URI),
+      # or SECURE_LOCAL_NET on a private network. See "Signing in" in the README.
       SMTP_URL: ${SMTP_URL:-}
       SMTP_FROM: ${SMTP_FROM:-}
       SECURE_LOCAL_NET: ${SECURE_LOCAL_NET:-false}

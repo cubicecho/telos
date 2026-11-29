@@ -116,13 +116,13 @@ domain.
 | `SMTP_FROM` | `telos@<APP_URL's host>` | The address sign-in email comes from. |
 | `SECURE_LOCAL_NET` | `false` | Typing an address signs in, with no link. Private networks only: the server refuses it when `APP_URL` is a public host, unless `I_KNOW_SECURE_LOCAL_NET_IS_PUBLIC=true`. |
 | `TRUST_PROXY` | `false` | How many reverse proxies sit in front (`1` behind one), or Express's `trust proxy` value. Sign-in is throttled per client address, which is only right when this is. |
-| `OIDC_ISSUER` | — | Sets the OpenID Connect provider, with `OIDC_CLIENT_ID`, instead of pairing one from the app (below). The issuer URL; for heautou it ends in `/oidc`. |
+| `OIDC_ISSUER` | — | Sets an OpenID Connect provider, with `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`, offered beside any paired from the app (below). The issuer URL; for heautou it ends in `/oidc`. |
 | `OIDC_CLIENT_ID` | — | The client ID registered with the provider. |
-| `OIDC_CLIENT_SECRET` | — | The client's secret. Leave it unset for a public client. |
+| `OIDC_CLIENT_SECRET` | — | The client's secret. Required with `OIDC_ISSUER`: public clients are not supported. |
 | `OIDC_CLIENT_AUTH` | `client_secret_basic` | How the secret is sent: `client_secret_basic` (heautou's default) or `client_secret_post`. |
 | `OIDC_NAME` | `SSO` | The provider's name on the login button ("Sign in with …"). |
 | `OIDC_API_AUDIENCE` | `<SERVER_URL>/graphql` | Telos's API identifier at the provider: the `aud` a provider access token must carry to be accepted as a bearer. |
-| `OIDC_DEVICE_CLIENT_ID` | — | The public client device apps (Home Assistant) use at the provider for the device flow. Telos only tells them its name, in `authConfig.sso.deviceClientId`. Pairing registers one for you; set this to use another. |
+| `OIDC_DEVICE_CLIENT_ID` | — | The public client device apps (Home Assistant) use at the `OIDC_ISSUER` provider for the device flow. Telos only tells them its name, in that provider's `authConfig.ssoProviders[].deviceClientId`. A paired provider's is the one pairing registered. |
 | `AI_ENABLED` | — | Set to `false` to remove AI entirely: no MCP endpoint, no API keys, no agents, no switch in Settings. Otherwise an admin turns it on in Settings. |
 | `RUNNER_POLL_SECONDS` | `5` | How long the runner waits when nothing is ready. |
 | `RUNNER_KEY` | made up at boot | Only for a second runner on another host (`runner/`, with `TELOS_URL`): set the same value on both. |
@@ -154,6 +154,14 @@ pairing is one paste:
    Once anyone has an account, an admin does this in **Settings → Sign-in**.
 3. The login page shows "Sign in with heautou" at once, with no restart. On a
    new instance, the first account to sign in becomes the admin.
+
+On a new instance (nobody has signed up yet), the login page can pair only for
+15 minutes after the server starts, so a stranger who finds an unclaimed
+instance later cannot point its sign-in at a provider of their own. The page
+says when that ends; after it, restart the server to pair there again, or sign
+in by link and pair from Settings. An admin can pair from Settings at any time.
+
+Up to five providers can be paired side by side, each with its own button.
 4. Back in heautou, the pairing dialog offers **Device sign-in** (a client
    Telos registered for Home Assistant and other device apps) and **Telos's
    API** (`<SERVER_URL>/graphql`, found in Telos's
@@ -161,23 +169,32 @@ pairing is one paste:
    **Finish**, and device apps can sign in with no further setup.
 
 Telos registers itself with the provider and keeps the client it gets back in
-the database. **Disconnect** in Settings deletes that client at the provider
-and takes the button away.
+the database. **Unpair** in Settings deletes that client (and the device
+client) at the provider and takes the button away.
 
-For a provider without registration, or to pin the provider in configuration,
-use the environment instead, which wins over a pairing and cannot be changed
-from the app:
+For a provider without registration, or to pin a provider in configuration,
+use the environment instead. It is offered beside any paired providers and
+cannot be changed from the app:
 
-1. Register a client whose redirect URI is exactly
-   `<SERVER_URL>/api/auth/callback/oidc` (which is `<APP_URL>/…` in
+1. Register a confidential client whose redirect URI is exactly
+   `<SERVER_URL>/api/auth/sso/callback/oidc` (which is `<APP_URL>/…` in
    production). The server prints it at boot.
 2. Set `OIDC_ISSUER=https://<provider>/oidc`, `OIDC_CLIENT_ID`,
    `OIDC_CLIENT_SECRET` and, for the button, `OIDC_NAME`.
 3. Restart.
 
 Someone signing in this way gets the account with the email address the
-provider vouches for, or a new one if there is none. Setting only one of
-`OIDC_ISSUER` and `OIDC_CLIENT_ID` stops the server at boot.
+provider vouches for, or a new one if there is none, named from the provider's
+`name`, else its `preferred_username`, else the address. Setting only one of
+`OIDC_ISSUER` and `OIDC_CLIENT_ID`, or `OIDC_ISSUER` without
+`OIDC_CLIENT_SECRET`, stops the server at boot.
+
+**Upgrading from a release before the pairing plugin:** an `OIDC_ISSUER`
+provider's redirect URI moved from `<SERVER_URL>/api/auth/callback/oidc` to
+`<SERVER_URL>/api/auth/sso/callback/oidc`, so register the new one at the
+provider, and a client secret is now required. A provider paired from the app
+moves by itself at the first start: Telos moves its client to the new callback
+at the provider, device client and accounts included.
 
 ### Apps that sign in without a browser (Home Assistant)
 
@@ -186,24 +203,29 @@ calls the API with the provider's access token as `Authorization: Bearer`.
 Telos accepts it as the person, exactly as a session, live boards included,
 when:
 
-- it is a JWT access token (`typ: at+jwt`, RFC 9068) from the provider in
-  effect, signed with a key in its JWKS by an asymmetric algorithm;
+- it is a JWT access token (`typ: at+jwt`, RFC 9068) from a provider sign-in
+  offers (the environment's or a paired one), signed with a key in its JWKS by
+  an asymmetric algorithm;
 - its `aud` includes `OIDC_API_AUDIENCE` (default `<SERVER_URL>/graphql`), so
   register that audience as an API (resource) at the provider; and
-- its `sub` is someone who has signed in to Telos through the provider in a
+- its `sub` is someone who has signed in to Telos through that provider in a
   browser at least once. Tokens are never matched to an account by email.
 
 A live board opened with such a token ends, with `UNAUTHENTICATED`, when the
 token expires, and the app reconnects with a fresh one. A client can find the
-provider and the audience at `GET /.well-known/oauth-protected-resource`
-(RFC 9728), and a refused bearer is answered with a `WWW-Authenticate`
+providers and the audience at `GET /.well-known/oauth-protected-resource`
+(RFC 9728), whose `authorization_servers` lists the providers' issuers in the
+order `authConfig.ssoProviders` lists them, and a refused bearer is answered with a `WWW-Authenticate`
 challenge pointing there. After pairing with heautou, finishing the pairing
 there sets up both the device client and the API. Telos registers the device
 client with the same setup URL whenever the provider offers the device flow,
 and tells device apps about it only once the provider has turned it on (it
-checks the registration at most once a minute). `OIDC_DEVICE_CLIENT_ID` names
-another client instead; with another provider, or with `OIDC_ISSUER`, register
-the device client and the API there by hand.
+checks the registration at most once a minute). Each provider's device client
+is its `deviceClientId` in `authConfig.ssoProviders`. With `OIDC_ISSUER`, or a
+provider that registers no device client, register the device client and the
+API there by hand, and name an `OIDC_ISSUER` provider's in
+`OIDC_DEVICE_CLIENT_ID`. `authConfig.sso`, the first provider alone, is kept
+for device apps written before there could be several.
 
 ## AI
 
