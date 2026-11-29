@@ -10,7 +10,7 @@ import express from 'express';
 import { graphql } from 'graphql';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type Board, createBoard, SET_AI_MODE, setLane } from '../../../server/src/__tests__/board.ts';
-import { createTestDb, hostFor, schemaFor, type TestDb } from '../../../server/src/__tests__/helpers.ts';
+import { authFor, createTestDb, schemaFor, type TestDb } from '../../../server/src/__tests__/helpers.ts';
 import { createRateLimiter } from '../../../server/src/auth/rate-limit.ts';
 import { createContextFactory } from '../../../server/src/graphql/context-factory.ts';
 // The runner never imports the server or the database; its test does, to stand
@@ -117,7 +117,7 @@ async function listen(handler: (req: IncomingMessage, res: ServerResponse) => vo
 async function serveTelos(): Promise<string> {
   const app = express();
   const { schema } = schemaFor(db, true);
-  const contextFor = createContextFactory(db, hostFor(db), createRateLimiter(), { ai: true, runnerKey: RUNNER_KEY });
+  const contextFor = createContextFactory(db, authFor(db), createRateLimiter(), { ai: true, runnerKey: RUNNER_KEY });
   app.post('/graphql', express.json(), async (req, res) => {
     const result = await graphql({
       schema,

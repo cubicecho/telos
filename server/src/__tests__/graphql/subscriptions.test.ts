@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { signInOnLocalNet } from '../../auth/better-auth.ts';
 import { createApp } from '../../http/app.ts';
 import { type Board, createBoard } from '../board.ts';
-import { authFor, createTestDb, hostFor, schemaFor, type TestDb } from '../helpers.ts';
+import { authFor, createTestDb, schemaFor, type TestDb } from '../helpers.ts';
 
 // The stream a live board rides, end to end: the real app, graphql-sse's own
 // client in distinct-connections mode (what Yoga serves on /graphql), and the
@@ -33,7 +33,7 @@ afterEach(async () => {
 async function serve(): Promise<string> {
   const { app } = createApp({
     db,
-    authHost: hostFor(db),
+    auth: authFor(db),
     schema: schemaFor(db, false).schema,
     ai: false,
     version: '0',

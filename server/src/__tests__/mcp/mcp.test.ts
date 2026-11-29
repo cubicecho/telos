@@ -15,7 +15,7 @@ import { DOOR_TOOLS } from '../../mcp/door.ts';
 import { mountMcp } from '../../mcp/endpoint.ts';
 import { RUN_REACH_EXEMPT, RUN_REACH_MUTATIONS } from '../../runs/run-reach.ts';
 import { CLAIM, createBoard, FINISH, runnerClient, SET_AI_MODE } from '../board.ts';
-import { authFor, createClient, createTestDb, createUser, hostFor, schemaFor, type TestDb } from '../helpers.ts';
+import { authFor, createClient, createTestDb, createUser, schemaFor, type TestDb } from '../helpers.ts';
 
 // The AI door end to end: a real HTTP server, the MCP SDK's own client, and an
 // API key in the header — the path Claude Code takes. What a key may see and
@@ -93,7 +93,7 @@ async function serve(ai = true): Promise<URL> {
     ai,
     db,
     schema,
-    contextFor: createContextFactory(db, hostFor(db), createRateLimiter(), { ai }),
+    contextFor: createContextFactory(db, authFor(db), createRateLimiter(), { ai }),
     version: '0',
   });
   closeMcp = handler ? () => handler.close() : null;

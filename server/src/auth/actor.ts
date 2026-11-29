@@ -20,8 +20,8 @@ export interface ActorOptions {
   /** The runner's key (config.ts `runnerKey`). Unset, nobody is the system principal. */
   runnerKey?: string | null | undefined;
   /**
-   * Checks the OIDC provider's access tokens (auth-host.ts `providerTokens`).
-   * Null or unset, there is no provider, and a JWT bearer is nobody.
+   * Checks the OIDC providers' access tokens (provider-tokens.ts). Null or
+   * unset, a JWT bearer is nobody.
    */
   providerTokens?: ProviderTokens | null | undefined;
 }
@@ -42,10 +42,10 @@ export interface ActorOptions {
  *   tools its owner switched off for it.
  *
  * - `Authorization: Bearer <session>`: a person, on a better-auth session.
- * - `Authorization: Bearer <JWT>`: a person, on an access token the OIDC
- *   provider issued for this API, while there is a provider. It is the
- *   Telos account that signed in through that provider with the token's
- *   `sub`, and carries the token's expiry.
+ * - `Authorization: Bearer <JWT>`: a person, on an access token an OIDC
+ *   provider sign-in offers issued for this API. It is the Telos account
+ *   that signed in through that provider with the token's `sub`, and carries
+ *   the token's expiry.
  *
  * A credential that fails any check is anonymous rather than an error, so the
  * caller gets UNAUTHENTICATED from the first field that needs a user.
@@ -96,14 +96,14 @@ export async function resolveActor(auth: Auth, db: DB, headers: Headers, options
  *
  * @param db The database.
  * @param token The bearer.
- * @param tokens The provider's verifier, or nothing with no provider.
+ * @param tokens The providers' verifier, or nothing.
  * @returns A `user` actor carrying the token's expiry, or anonymous.
  */
 async function resolveProviderToken(db: DB, token: string, tokens: ProviderTokens | null | undefined): Promise<Actor> {
   if (!tokens) return ANONYMOUS;
   const verified = await tokens.verify(token);
   if (!verified) return ANONYMOUS;
-  const userId = await userForSubject(db, verified.sub);
+  const userId = await userForSubject(db, verified.providerId, verified.sub);
   return userId ? { kind: 'user', userId, expiresAt: verified.expiresAt } : ANONYMOUS;
 }
 

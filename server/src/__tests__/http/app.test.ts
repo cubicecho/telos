@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { assertObjectType, extendSchema, parse } from 'graphql';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../http/app.ts';
-import { createTestDb, hostFor, schemaFor, type TestDb } from '../helpers.ts';
+import { authFor, createTestDb, schemaFor, type TestDb } from '../helpers.ts';
 
 // The real app over HTTP: what in-process `graphql()` cannot see — Yoga's
 // error masking, the body cap, routing order and /healthz.
@@ -19,7 +19,7 @@ beforeAll(async () => {
   db = await createTestDb();
   const { app } = createApp({
     db,
-    authHost: hostFor(db),
+    auth: authFor(db),
     schema: schemaFor(db, false).schema,
     ai: false,
     version: '0',
@@ -58,7 +58,7 @@ describe('the app over HTTP', () => {
     assertObjectType(schema.getType('Query')).getFields().boom.resolve = () => {
       throw new Error('the database password is hunter2');
     };
-    const { app } = createApp({ db, authHost: hostFor(db), schema, ai: false, version: '0' });
+    const { app } = createApp({ db, auth: authFor(db), schema, ai: false, version: '0' });
     const boomServer = app.listen(0, '127.0.0.1');
     await new Promise<void>((resolve) => boomServer.once('listening', () => resolve()));
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});

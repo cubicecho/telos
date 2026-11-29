@@ -2,10 +2,10 @@ import { useMutation, useQuery } from '@apollo/client';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
-import { SsoSource } from '@/__generated__/graphql';
 import { useAppForm } from '@/components/app-form';
 import { CardLayout } from '@/components/card-layout';
-import { PairSsoForm } from '@/components/domain/sso/sso-pairing';
+import { hasRoomForProvider, PairSsoForm, setupWindowEnd } from '@/components/domain/sso/sso-pairing';
+import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Form } from '@/components/ui/form';
 import { CircleCheck } from '@/components/ui/icons';
@@ -20,17 +20,23 @@ export default function LoginScreen() {
   const [sent, setSent] = useState(false);
   const [signInMagicLink, { error }] = useMutation(SignInMagicLinkDocument);
   const options = useQuery(SignInOptionsDocument).data?.authConfig;
-  const sso = options?.sso ?? null;
+  const providers = options?.ssoProviders ?? [];
+  // A failed sign-in does not say which provider it was; with one, it can only have been that one.
+  const [onlyProvider] = providers.length === 1 ? providers : [];
   // The address alone signs in (SECURE_LOCAL_NET), or it is where a link is emailed.
   const localNet = options?.secureLocalNet === true;
   const offersEmail = localNet || options?.magicLink === true;
   // An OIDC sign-in that failed comes back here with better-auth's error code.
   const { error: ssoError } = useLocalSearchParams<{ error?: string }>();
-  // A new instance (no accounts yet, no provider) offers to pair one here, so
-  // whoever installs it can set sign-in up before there is an admin. After
-  // that, pairing is an admin's, in Settings.
+  // A new instance (no accounts yet) offers to pair a provider here, for a few
+  // minutes after the server starts, so whoever installs it can set sign-in up
+  // before there is an admin. After that, pairing is an admin's, in Settings.
   const setup = useQuery(SsoSetupDocument).data?.ssoSetup;
-  const offerSetup = setup?.canPair === true && setup.source === SsoSource.None;
+  // Set only while nobody has signed up: when the setup window closes.
+  const windowEndsAt = setup?.setupWindowEndsAt ?? null;
+  const offerSetup = windowEndsAt !== null && setup?.canPair === true && hasRoomForProvider(setup);
+  // With nobody signed up, a caller turned away from pairing is one who came after the window closed.
+  const setupClosedAt = windowEndsAt !== null && setup?.canPair === false ? windowEndsAt : null;
   const [tab, setTab] = useState<'sign-in' | 'set-up'>('sign-in');
   const [paired, setPaired] = useState<string | null>(null);
 
@@ -60,12 +66,25 @@ export default function LoginScreen() {
 
   const signIn = (
     <View>
-      {sso ? (
-        <View className="mb-6 gap-6">
-          <Button
-            onPress={() => window.location.assign(`${API_URL}${sso.signInPath}`)}
-            content={`Sign in with ${sso.name}`}
-          />
+      {setupClosedAt ? (
+        <Alert
+          className="mb-4"
+          variant="warning"
+          title="Sign-in can no longer be set up here"
+          description={`Providers could be paired on this page until ${setupWindowEnd(setupClosedAt)}, shortly after the server started. Restart the server to pair here again, or sign in by link and pair from Settings.`}
+        />
+      ) : null}
+
+      {providers.length > 0 ? (
+        <View className="mb-6 gap-3">
+          {providers.map((provider) => (
+            // A full page load: the server sends the browser on to the provider.
+            <Button
+              key={provider.providerId}
+              onPress={() => window.location.assign(`${API_URL}${provider.signInPath}`)}
+              content={`Sign in with ${provider.name}`}
+            />
+          ))}
           {offersEmail ? (
             <Text className="text-center text-foreground/60 text-sm">
               {localNet ? 'or sign in with your email' : 'or get a sign-in link'}
@@ -74,7 +93,7 @@ export default function LoginScreen() {
         </View>
       ) : null}
 
-      {options && !offersEmail && !sso ? (
+      {options && !offersEmail && providers.length === 0 ? (
         <Text className="mb-4 text-foreground/60 text-sm">
           This instance has no way to sign in yet. Whoever runs it can set SMTP_URL to email sign-in links, or pair an
           OpenID Connect provider.
@@ -83,8 +102,8 @@ export default function LoginScreen() {
 
       {ssoError ? (
         <Text className="mb-4 text-negative text-sm">
-          {sso ? `Signing in with ${sso.name} didn't work` : "Signing in didn't work"} ({ssoError}). Try again, or ask
-          whoever runs this instance.
+          {onlyProvider ? `Signing in with ${onlyProvider.name} didn't work` : "Signing in didn't work"} ({ssoError}).
+          Try again, or ask whoever runs this instance.
         </Text>
       ) : null}
 
@@ -154,7 +173,8 @@ export default function LoginScreen() {
               <View className="gap-4">
                 <Text className="text-foreground/60 text-sm">
                   Pair Telos with an OpenID Connect provider, such as heautou, and its button joins the emailed link
-                  here. Paste the setup URL its admin made for Telos.
+                  here. Paste the setup URL its admin made for Telos. This page can pair providers until{' '}
+                  {setupWindowEnd(windowEndsAt)}; after that, an admin pairs them from Settings.
                 </Text>
                 <PairSsoForm
                   onPaired={(name) => {

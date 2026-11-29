@@ -1197,13 +1197,14 @@ export const MagicLinkVerifyDocument = graphql(`
   }
 `);
 
-/** The ways of signing in the login page offers: an emailed link, the address alone, or an OIDC provider. */
+/** The ways of signing in the login page offers: an emailed link, the address alone, or the OIDC providers. */
 export const SignInOptionsDocument = graphql(`
   query SignInOptions {
     authConfig {
       secureLocalNet
       magicLink
-      sso {
+      ssoProviders {
+        providerId
         name
         signInPath
       }
@@ -1211,41 +1212,42 @@ export const SignInOptionsDocument = graphql(`
   }
 `);
 
-/** How sign-in through an OIDC provider is set up, and whether this caller may pair one. */
+/** How sign-in through OIDC providers is set up, and whether this caller may pair or unpair them. */
 export const SsoSetupDocument = graphql(`
   query SsoSetup {
     ssoSetup {
-      source
-      issuer
-      name
       canPair
-      redirectUri
+      maxProviders
+      setupWindowEndsAt
+      providers {
+        providerId
+        name
+        source
+        issuer
+        redirectUri
+      }
     }
   }
 `);
 
-/** Pairs the instance with the provider a pasted setup URL names. */
+/** Pairs the instance with the provider a pasted setup URL names, beside any already paired. */
 export const PairSsoDocument = graphql(`
   mutation PairSso($setupUrl: String!) {
     pairSso(setupUrl: $setupUrl) {
-      source
-      issuer
-      name
       canPair
-      redirectUri
+      providers {
+        providerId
+        name
+      }
     }
   }
 `);
 
-/** Deletes the paired provider's client and takes its button off the login page. */
+/** Deletes a paired provider's clients and takes its button off the login page. */
 export const UnpairSsoDocument = graphql(`
-  mutation UnpairSso {
-    unpairSso {
-      source
-      issuer
-      name
+  mutation UnpairSso($providerId: String!) {
+    unpairSso(providerId: $providerId) {
       canPair
-      redirectUri
     }
   }
 `);

@@ -1,12 +1,12 @@
 import type { DB } from '@telos/db';
 import * as dbSchema from '@telos/db/schema';
-import { and, eq } from 'drizzle-orm';
-import { createRemoteJWKSet, errors, type JWTPayload, jwtVerify } from 'jose';
-import { OIDC_PROVIDER_ID } from '../core/config.ts';
+import { and, eq, isNotNull } from 'drizzle-orm';
+import { createRemoteJWKSet, decodeJwt, errors, type JWTPayload, jwtVerify } from 'jose';
+import { oidcApiAudience } from '../core/config.ts';
 import { AUTH_DEFAULTS } from '../core/defaults.ts';
 import { errorMessage } from '../core/errors.ts';
 
-// Access tokens the OIDC provider issued for Telos (RFC 9068), accepted as a
+// Access tokens an OIDC provider issued for Telos (RFC 9068), accepted as a
 // bearer in place of a session. A device app such as Home Assistant runs the
 // device flow (RFC 8628) at the provider, never in a browser here, and calls
 // the API with the token it got back. The token is a person signing in, as a
@@ -14,6 +14,12 @@ import { errorMessage } from '../core/errors.ts';
 // same provider, and only through that account's `accounts` row. Never by
 // email: an address is something the provider's other clients can claim too,
 // and a `sub` is the one thing the provider vouches for.
+//
+// Any provider sign-in offers may issue them: the environment's and every
+// paired one. The providers are read per token from `sso_providers`, so a
+// pairing is trusted at once and an unpaired provider's tokens stop at once,
+// with no auth instance to rebuild. A token's unverified `iss` only picks
+// which provider's keys to check it against; it is then verified with them.
 
 /**
  * The signature algorithms a provider token may use: asymmetric ones only.
@@ -60,8 +66,25 @@ export interface VerifiedProviderToken {
   expiresAt: Date;
 }
 
-/** Verifies provider access tokens for one provider and one audience. */
+/** A provider token that verified, and the provider it came from. */
+export interface VerifiedToken extends VerifiedProviderToken {
+  /** The pairing plugin's id for the provider, which its accounts rows carry. */
+  providerId: string;
+}
+
+/** Verifies provider access tokens from whichever provider sign-in offers. */
 export interface ProviderTokens {
+  /**
+   * Checks a token against the provider its issuer names, if sign-in offers one.
+   *
+   * @param token The bearer, as sent.
+   * @returns What it says and which provider issued it, or null when it is not good for any reason.
+   */
+  verify(token: string): Promise<VerifiedToken | null>;
+}
+
+/** Verifies provider access tokens for one issuer and one audience. */
+export interface IssuerTokens {
   /** The issuer tokens must come from. */
   readonly issuer: string;
   /** The audience tokens must be for. */
@@ -90,14 +113,13 @@ export function looksLikeJwt(token: string): boolean {
  * Builds the verifier for one provider. Its discovery document and keys are
  * fetched on the first token and kept; the keys are refetched when a token
  * names one they do not have, which is how a provider's key rotation reaches
- * here. The auth host builds a new one whenever the provider changes, so
- * nothing from the last provider is kept.
+ * here.
  *
- * @param issuer The provider in effect (sso/settings.ts `effectiveOidc`).
+ * @param issuer A provider's issuer.
  * @param audience Telos's API audience (config.ts `oidcApiAudience`).
  * @returns The verifier.
  */
-export function createProviderTokens(issuer: string, audience: string): ProviderTokens {
+export function createIssuerTokens(issuer: string, audience: string): IssuerTokens {
   let discovery: Promise<Discovery> | undefined;
   const discovered = (): Promise<Discovery> => {
     discovery ??= discover(issuer).catch((error: unknown) => {
@@ -186,21 +208,74 @@ function verified(payload: JWTPayload): VerifiedProviderToken | null {
   return { sub: payload.sub, expiresAt: new Date(payload.exp * 1000) };
 }
 
+function trimmed(issuer: string): string {
+  return issuer.replace(/\/+$/, '');
+}
+
+/**
+ * The issuer a token names, unverified: only to pick the keys to verify it with.
+ *
+ * @param token The bearer.
+ * @returns Its `iss`, or null when it has none or is not a JWT.
+ */
+function claimedIssuer(token: string): string | null {
+  try {
+    const { iss } = decodeJwt(token);
+    return typeof iss === 'string' && iss !== '' ? iss : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Builds the verifier for every provider sign-in offers.
+ *
+ * @param db The database the pairing plugin keeps its providers in.
+ * @returns The verifier. Each issuer's discovery document and keys are kept between tokens.
+ */
+export function createProviderTokens(db: DB): ProviderTokens {
+  // By audience and issuer: the audience is read per token, as the metadata reads it per request.
+  const byIssuer = new Map<string, IssuerTokens>();
+  return {
+    async verify(token) {
+      const iss = claimedIssuer(token);
+      if (iss === null) return null;
+      const providers = await db
+        .select({ providerId: dbSchema.ssoProviders.providerId, issuer: dbSchema.ssoProviders.issuer })
+        .from(dbSchema.ssoProviders)
+        // A row with no source is not the pairing plugin's, so sign-in does not offer it.
+        .where(isNotNull(dbSchema.ssoProviders.source));
+      const provider = providers.find((row: { issuer: string }) => trimmed(row.issuer) === trimmed(iss));
+      if (!provider) return null;
+      const audience = oidcApiAudience();
+      const key = `${audience} ${provider.issuer}`;
+      let tokens = byIssuer.get(key);
+      if (!tokens) {
+        tokens = createIssuerTokens(provider.issuer, audience);
+        byIssuer.set(key, tokens);
+      }
+      const verified = await tokens.verify(token);
+      return verified ? { ...verified, providerId: provider.providerId } : null;
+    },
+  };
+}
+
 /**
  * The Telos account a provider's `sub` signed in as: the one whose `accounts`
- * row for the OIDC provider has it. A person who has never signed in to Telos
+ * row for that provider has it. A person who has never signed in to Telos
  * through the provider has none, and must once, in a browser, first.
  *
  * @param db The database.
+ * @param providerId The provider's id, which its accounts rows carry.
  * @param sub The provider's id for the person.
  * @returns The user's id, or null.
  */
-export async function userForSubject(db: DB, sub: string): Promise<string | null> {
+export async function userForSubject(db: DB, providerId: string, sub: string): Promise<string | null> {
   const [row] = await db
     .select({ userId: dbSchema.users.id })
     .from(dbSchema.accounts)
     .innerJoin(dbSchema.users, eq(dbSchema.users.id, dbSchema.accounts.userId))
-    .where(and(eq(dbSchema.accounts.providerId, OIDC_PROVIDER_ID), eq(dbSchema.accounts.accountId, sub)))
+    .where(and(eq(dbSchema.accounts.providerId, providerId), eq(dbSchema.accounts.accountId, sub)))
     .limit(1);
   return row?.userId ?? null;
 }

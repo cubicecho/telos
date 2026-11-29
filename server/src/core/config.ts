@@ -182,28 +182,34 @@ export const runnerKey: () => string = (() => {
   return () => key;
 })();
 
-/** The provider id the OIDC provider is registered under, and so its callback path. */
+/**
+ * The id the environment's OIDC provider is kept under, and so the last part of its callback path. The
+ * pairing plugin's own default (`pinnedProviderId`), named here because the redirect URI is built from it.
+ */
 export const OIDC_PROVIDER_ID = 'oidc';
 
 /** The `OIDC_CLIENT_AUTH` values a provider can expect. */
 export const OIDC_CLIENT_AUTH_METHODS = ['client_secret_basic', 'client_secret_post'] as const;
 
-/** An OpenID Connect provider to sign in with (heautou, Keycloak, Authentik, …). */
+/** The OpenID Connect provider set in the environment (heautou, Keycloak, Authentik, …). */
 export interface OidcConfig {
-  /** The issuer URL. Its discovery document is at `/.well-known/openid-configuration` under it. */
+  /** The issuer URL, no trailing slash. Its discovery document is at `/.well-known/openid-configuration` under it. */
   issuer: string;
   clientId: string;
-  /** Unset for a public client, which proves itself with PKCE alone. */
-  clientSecret: string | undefined;
-  /** How a confidential client sends its secret. The provider must expect the same. */
+  /** Required: `@better-auth/sso` has no public clients. preflight.ts refuses `OIDC_ISSUER` without it. */
+  clientSecret: string;
+  /** How the client sends its secret. The provider must expect the same. */
   clientAuth: (typeof OIDC_CLIENT_AUTH_METHODS)[number];
   /** What the login page's button calls it. */
   name: string;
 }
 
 /**
- * The OIDC provider, when `OIDC_ISSUER` and `OIDC_CLIENT_ID` are both set.
- * preflight.ts refuses one without the other.
+ * The OIDC provider set in the environment, passed to the pairing plugin as its `pinned` provider.
+ * preflight.ts refuses one of `OIDC_ISSUER` and `OIDC_CLIENT_ID` without the other, and `OIDC_ISSUER`
+ * without `OIDC_CLIENT_SECRET`.
+ *
+ * @returns The provider when `OIDC_ISSUER` and `OIDC_CLIENT_ID` are both set, otherwise null.
  */
 export function oidcConfig(): OidcConfig | null {
   const issuer = process.env.OIDC_ISSUER?.trim();
@@ -212,7 +218,7 @@ export function oidcConfig(): OidcConfig | null {
   return {
     issuer: issuer.replace(/\/+$/, ''),
     clientId,
-    clientSecret: process.env.OIDC_CLIENT_SECRET?.trim() || undefined,
+    clientSecret: process.env.OIDC_CLIENT_SECRET?.trim() ?? '',
     clientAuth:
       process.env.OIDC_CLIENT_AUTH?.trim() === 'client_secret_post'
         ? 'client_secret_post'
@@ -221,9 +227,12 @@ export function oidcConfig(): OidcConfig | null {
   };
 }
 
-/** The address to register with the provider as the client's redirect URI: better-auth's callback, under `serverUrl()`. */
+/**
+ * The address to register with the environment's provider as the client's redirect URI:
+ * `@better-auth/sso`'s callback for it, under `serverUrl()`, better-auth's base URL.
+ */
 export function oidcRedirectUri(): string {
-  return `${serverUrl()}/api/auth/callback/${OIDC_PROVIDER_ID}`;
+  return `${serverUrl()}/api/auth/sso/callback/${OIDC_PROVIDER_ID}`;
 }
 
 /**
@@ -240,9 +249,9 @@ export function oidcApiAudience(): string {
 }
 
 /**
- * The public client a device app (Home Assistant) uses at the provider for the
- * device flow, so it can be told which one to ask for. Telos never uses it
- * itself.
+ * The public client a device app (Home Assistant) uses at the environment's
+ * provider for the device flow, so it can be told which one to ask for. Telos
+ * never uses it itself. A paired provider's is the one pairing registered.
  *
  * @returns `OIDC_DEVICE_CLIENT_ID`, or null when unset.
  */

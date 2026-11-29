@@ -5,7 +5,7 @@ import { createRateLimiter } from '../../auth/rate-limit.ts';
 import type { Actor, Context } from '../../core/context.ts';
 import { createLoaders } from '../../graphql/loaders.ts';
 import { type Board, createBoard } from '../board.ts';
-import { authFor, createTestDb, createUser, hostFor, schemaFor, TEST_IP, type TestDb } from '../helpers.ts';
+import { authFor, createTestDb, createUser, schemaFor, TEST_IP, type TestDb } from '../helpers.ts';
 
 // Live boards: the database announces each change (the board_notify trigger),
 // and `boardChanged` relays the ones to a project its owner is watching.
@@ -27,7 +27,6 @@ async function watch(projectId: string, actor: Actor): Promise<Changes | Executi
   const contextValue: Context = {
     db,
     auth: authFor(db),
-    authHost: hostFor(db),
     userId: actor.userId,
     actor,
     ability: defineAbilitiesFor(actor),

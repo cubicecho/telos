@@ -1,13 +1,12 @@
-import type { DB } from '@telos/db';
 import { extendSchema, GraphQLError, type GraphQLSchema, parse } from 'graphql';
 import type { QueryResolvers } from '../../__generated__/resolvers.ts';
 import { secureLocalNet } from '../core/config.ts';
 import type { Context } from '../core/context.ts';
 import { attachResolvers } from '../graphql/attach-resolvers.ts';
-import { SSO_START_PATH } from '../http/sso.ts';
+import { ssoSignInPath } from '../http/sso.ts';
 import { instanceAiOn } from '../instance/settings.ts';
-import { deviceClientId } from '../sso/device-client.ts';
-import { effectiveOidc } from '../sso/settings.ts';
+import { deviceClientIdFor } from '../sso/device-client.ts';
+import { byOffering, listProviders } from '../sso/resolvers.ts';
 import { sendsMagicLinks } from './better-auth.ts';
 
 // What this instance offers, and who a request is. Signing in is better-auth's
@@ -24,17 +23,21 @@ const AUTH_SDL = parse(`
     ai: Boolean!
     "Whether the server offers AI at all (AI_ENABLED is not false), so an admin has a switch to flip."
     aiAvailable: Boolean!
-    "The OIDC provider to sign in with (OIDC_ISSUER, or paired from the app), or null when there is none."
-    sso: SsoProvider
+    "The OIDC providers to sign in with, one login button each: OIDC_ISSUER's first, then the paired ones. Empty when there are none."
+    ssoProviders: [SsoProvider!]!
+    "The first of ssoProviders, or null when there are none."
+    sso: SsoProvider @deprecated(reason: "There may be several providers: read ssoProviders.")
   }
 
   "An OpenID Connect provider the login page offers."
   type SsoProvider {
+    "The provider's id: the last part of signInPath."
+    providerId: String!
     "What the button calls it (OIDC_NAME, or the name in the setup URL)."
     name: String!
     "Where the button sends the browser, on the API's origin. A path, not a URL: the app prefixes the API's address, which in development it works out from the page's own host."
     signInPath: String!
-    "The public client a device app (Home Assistant) uses at the provider for the device flow: OIDC_DEVICE_CLIENT_ID, else the one pairing registered once the provider has turned its device flow on, else null. Its access tokens, issued for this server's API audience, are accepted as a bearer."
+    "The public client a device app (Home Assistant) uses at this provider for the device flow: OIDC_DEVICE_CLIENT_ID for the environment's provider, the one pairing registered for a paired one once the provider has turned its device flow on, else null. Its access tokens, issued for this server's API audience, are accepted as a bearer."
     deviceClientId: String
   }
 
@@ -61,15 +64,22 @@ export function requireAuth(ctx: Context): string {
 }
 
 /**
- * The login page's OIDC button, when there is a provider: the environment's,
- * or one paired from the app. Read afresh, so a pairing shows without a restart.
+ * The login page's OIDC buttons: the environment's provider, then the paired
+ * ones. Read afresh, so a pairing shows at once.
  *
- * @param db The database.
- * @returns The button, or null.
+ * @param context The request.
+ * @returns One button per provider, with the device client device apps use at it.
  */
-export async function ssoProvider(db: DB) {
-  const { config } = await effectiveOidc(db);
-  return config ? { name: config.name, signInPath: SSO_START_PATH, deviceClientId: await deviceClientId(db) } : null;
+export async function ssoProviders(context: Context) {
+  const { providers } = await listProviders(context);
+  return Promise.all(
+    [...providers].sort(byOffering).map(async (provider) => ({
+      providerId: provider.providerId,
+      name: provider.name,
+      signInPath: ssoSignInPath(provider.providerId),
+      deviceClientId: await deviceClientIdFor(context.db, provider),
+    })),
+  );
 }
 
 /**
@@ -81,12 +91,15 @@ export async function ssoProvider(db: DB) {
  * @returns The `AuthConfig`.
  */
 export async function authConfigFor(context: Context, ai: boolean, aiAvailable: boolean) {
+  const providers = await ssoProviders(context);
   return {
     secureLocalNet: secureLocalNet(),
     magicLink: sendsMagicLinks(context.auth),
     ai,
     aiAvailable,
-    sso: await ssoProvider(context.db),
+    ssoProviders: providers,
+    // For device apps written against one provider: the same first one the protected-resource metadata names.
+    sso: providers[0] ?? null,
   };
 }
 

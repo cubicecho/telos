@@ -51,7 +51,7 @@ telos/
 ├── server/                  # GraphQL API (port 3001)
 │   ├── __generated__/       # Generated SDL + resolver types (not committed)
 │   └── src/                 # One folder per concept; tests mirror it under __tests__/
-│       ├── index.ts         # Boot only: migrate, build the auth host, mount the doors, listen
+│       ├── index.ts         # Boot only: migrate, move the old pairing, build the auth instance, mount the doors, listen
 │       ├── core/            # What every folder reads, about no one concept: config, defaults,
 │       │                    #   errors, context, enums, preflight (imported first), owned()
 │       ├── http/            # Express-side pieces: the SPA (static.ts), the OIDC redirects
@@ -64,8 +64,9 @@ telos/
 │       │                    #   (resolveActor), abilities (defineAbilitiesFor), rows (who reaches which rows),
 │       │                    #   sql-filter (the ability's row rules as SQL), endpoints, throttle, rate-limit, email, api-keys,
 │       │                    #   provider-tokens (OIDC access tokens as bearers), credential-expiry
-│       ├── sso/             # Pairing with an OIDC provider from the app: settings, pairing, device-client, resolvers
-│       ├── instance/        # The instance's settings row: its AI switch, and its admins
+│       ├── sso/             # OIDC providers over the pairing plugin: resolvers (ssoSetup, pairSso, unpairSso),
+│       │                    #   device-client (afterPair/afterUnpair, deviceClientId), migrate (the boot move from oidc_settings)
+│       ├── instance/        # The instance's settings row: its AI switch, its admins, and the setup window
 │       ├── ai/              # Whether AI may act, and what it sees and writes: gate, switches,
 │       │                    #   reach, reads, setup, status, requests, answers, account-activity
 │       ├── mcp/             # The AI door: endpoint, door (+ door.graphql, its tools), prompts
@@ -213,9 +214,11 @@ configures it (bearer sessions in Postgres, magic links, OIDC, API keys) over
 the tables in `db/src/models/auth.ts`, which `build-schema.ts` excludes from
 the generated schema. None of better-auth's REST routes are mounted:
 `auth/endpoints.ts` serves its endpoints as GraphQL through
-`@cubicecho/graphql-better-auth`, and only the two OIDC redirects are HTTP
+`@cubicecho/graphql-better-auth` (the pairing plugin's `verifyOidcSignIn` as
+`verifyOneTimeToken`, by `fieldName`), and only the two OIDC redirects are HTTP
 (`http/sso.ts`). This follows the `cubicecho_backend` skill's auth.md and
-sso.md, with ethos as the reference; keep them in step.
+sso.md, with s3-artifacts-mcp's move to the pairing plugin as the reference;
+keep them in step.
 
 **Sign-in is a link, a provider, or the local network — never a password.**
 Links are emailed through `SMTP_URL` (`email.ts`) and nothing else: no `SMTP_URL`
@@ -235,38 +238,85 @@ CRUD refuses the runner outright.
 Assistant) runs the device flow at the OIDC provider and sends its access token
 as `Authorization: Bearer`. `resolveActor` sends a bearer with a JWT's shape to
 `auth/provider-tokens.ts` (a session token has no dots), which accepts it only
-while a provider is in effect: signed with a key from the provider's JWKS by an
+from a provider sign-in offers, read per token from `sso_providers` (the
+environment's and every paired one, so a pairing or unpairing holds from the
+next token with nothing rebuilt). The token's unverified `iss` only picks the
+provider; it must then be signed with a key from that provider's JWKS by an
 asymmetric algorithm it advertises (`PROVIDER_TOKEN_ALGORITHMS`; never `none`
 or HS*), `iss` the provider's, `aud` including `OIDC_API_AUDIENCE`, `typ`
 `at+jwt`, inside `AUTH_DEFAULTS.providerTokenClockToleranceSeconds`. Its `sub`
-becomes a user only through the `accounts` row for `OIDC_PROVIDER_ID`
+becomes a user only through the `accounts` row for that provider's id
 (`userForSubject`), **never by email**: no row is anonymous, so the person signs
 in through the browser once first. The actor is `{ kind: 'user', userId,
 expiresAt }`, so every rule treats it as a session; `expiresAt` is what ends a
 live board (`auth/credential-expiry.ts`: one UNAUTHENTICATED result, then the
-stream completes, and the client reconnects with a fresh token). The verifier
-is built with the auth instance (`authHost.providerTokens()`), so a new pairing
-never trusts the last provider's keys. `http/protected-resource.ts` serves RFC
-9728 metadata at `/.well-known/oauth-protected-resource`, and a refused bearer
-gets a `WWW-Authenticate` challenge on its 200 (GraphQL never answers 401).
-`OIDC_API_AUDIENCE` is environment only. The device client
-(`authConfig.sso.deviceClientId`) is `OIDC_DEVICE_CLIENT_ID`, else the public
-client pairing registers with the same setup token when discovery offers the
-device flow (`sso/pairing.ts`), told to device apps only while its RFC 7592
-registration lists the device code grant (`sso/device-client.ts`, asked at most
-every `AUTH_DEFAULTS.deviceClientCheckSeconds`): heautou holds it back until its
-admin turns it on. Pairing also registers `client_uri: serverUrl()`, under
-which the RFC 9728 metadata is how heautou finds the API to offer its admin.
+stream completes, and the client reconnects with a fresh token). Each issuer's
+keys are kept by issuer (`createProviderTokens`, built once in `createApp`).
+`http/protected-resource.ts` serves RFC 9728 metadata at
+`/.well-known/oauth-protected-resource`, naming every provider's issuer in
+`authConfig.ssoProviders`'s order (`byOffering`: the environment's first, then
+by id), and a refused bearer gets a `WWW-Authenticate` challenge on its 200
+(GraphQL never answers 401) while there is any provider. `OIDC_API_AUDIENCE` is
+environment only.
 
-**The auth instance is swappable; never hold one from boot.** better-auth fixes
-its plugins at creation, and the OIDC provider is one, so pairing a provider
-(`sso/pairing.ts`, `sso/resolvers.ts`) rebuilds it. `auth-host.ts` holds
-the current one: the context factory, `http/sso.ts` (always mounted, and
-`?error=sso_off` with no provider) and `authConfig` ask it per request, and a
-resolver uses `ctx.auth`. The provider is `effectiveOidc()` (`oidc-settings.ts`):
-`OIDC_ISSUER` wins over the `oidc_settings` row. Pairing is an admin's, or
-anyone's while there are no accounts; a stranger who could pair later could sign
-in as any address. Never log or store a setup URL's token.
+**Each paired provider's device client is Telos's own, through the plugin's
+hooks** (`sso/device-client.ts`). When discovery offers the device flow,
+`afterPair` registers a second, public client with the same setup token
+(`event.setup.token`, never stored or logged) and keeps it in
+`sso_device_clients` under the plugin's `providerId`; a refusal or a failure is
+a warning and never fails the pairing, so `afterPair` never throws.
+`afterUnpair` deletes it at the provider (RFC 7592) and forgets it. The table
+has no foreign key to `sso_providers` on purpose: the plugin deletes the
+provider row before `afterUnpair`, and a cascade would take the credentials
+first. `authConfig.ssoProviders[].deviceClientId` is `OIDC_DEVICE_CLIENT_ID`
+for the environment's provider and the paired one's own otherwise, told to
+device apps only while its registration lists the device code grant (asked at
+most every `AUTH_DEFAULTS.deviceClientCheckSeconds`): heautou holds it back
+until its admin turns it on. `authConfig.sso` (deprecated) is the first of
+`ssoProviders`, for the Home Assistant integration written against one
+provider. Pairing registers `client_uri: serverUrl()` (the plugin's
+`clientMetadata`), under which the RFC 9728 metadata is how heautou finds the
+API to offer its admin.
+
+**OIDC providers are the pairing plugin's rows; the auth instance is built once,
+at boot, and never rebuilt.** `@better-auth/sso` with
+`@cubicecho/better-auth-oidc-pairing` (`oidcPairingPlugins` in
+`auth/better-auth.ts`) keeps every provider as an `sso_providers` row, read per
+sign-in. Rules that are easy to break:
+
+- **`pinned` is only the real instance's.** `index.ts` passes `oidcConfig()`
+  (the `OIDC_*` provider, id `oidc`), or `null` when unset, which removes one an
+  earlier boot wrote. Every other instance (`auth/endpoints.ts`'s describing
+  one, tests) leaves it out, or it would delete the real one's row; tests on one
+  database all pass the same.
+- **Boot:** `startedAt` is captured first in `index.ts`; then migrate,
+  `movePairing` (`sso/migrate.ts`: the old `oidc_settings` pairing moves to the
+  new callback at the provider by RFC 7592 under `SERVER_URL`, with its device
+  client and, with no `OIDC_ISSUER`, its `accounts` rows renamed from `oidc` to
+  the new id; a provider that refuses drops it, one that cannot be reached keeps
+  it for the next start), then `createAuth`, then
+  `await auth.api.listOidcProviders({ headers: new Headers() })` so a bad table
+  stops the boot. `oidc_settings` is read only by that move, and goes in a later
+  release.
+- **Routes:** sign-in starts at `/api/auth/oidc-pairing/sign-in/<id>` and comes
+  back to `/api/auth/sso/callback/<id>`, both on `SERVER_URL` (better-auth's
+  fixed `baseURL`). `signedInURL` and `errorURL` are absolute app URLs
+  (`appLink`), because in development the app (Expo) is not on the server's
+  origin; the fixed `trustedOrigins` stays, merged with the plugin's.
+- **Who may pair** is `mayChangeSignIn` (`instance/settings.ts`), which the
+  plugin asks with the session it reads from the caller's headers (so tests send
+  a real session): an admin at any time, or anyone while nobody has an account,
+  but only within `AUTH_DEFAULTS.ssoSetupWindowMinutes` of the server starting.
+  A stranger who could pair later could sign in as any address. Up to
+  `AUTH_DEFAULTS.oidcMaxProviders` may be paired beside the environment's.
+- **A client secret is required.** `@better-auth/sso` has no public clients, so
+  preflight refuses `OIDC_ISSUER` without `OIDC_CLIENT_SECRET`. The device
+  client is the only public one.
+- **Names** come from the plugin: `name`, else `preferred_username`, else the
+  address's local part. There is no `user.create.before` hook; one added must
+  leave a blank name alone on `/sso/` paths.
+- `sso_providers` and `sso_device_clients` hold credentials: they are in
+  `SERVER_TABLES`, out of the schema. Never log or store a setup URL's token.
 
 **AI is off unless every switch says on.** `AI_ENABLED=false` removes the AI
 extensions from the schema at all; otherwise they are built, and the instance's

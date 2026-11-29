@@ -27,6 +27,8 @@ export const instanceSettings = pgTable(
 export const SERVER_TABLES = [
   'instanceSettings',
   'oidcSettings',
+  'ssoProviders',
+  'ssoDeviceClients',
   'todoSessions',
   'apiKeyTools',
   'agentDefaults',
