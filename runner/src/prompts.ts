@@ -45,9 +45,11 @@ check what is there, with your tools and in what has been made for it, not what 
  * why; every lane is told what has been made for the todo, as where to look.
  *
  * @param assignment What telos said about the run.
+ * @param todoId The todo's id, which the door's tools take to say which todo
+ *   a note or an artifact is for.
  * @returns The user message.
  */
-export function assignmentPrompt(assignment: Assignment): string {
+export function assignmentPrompt(assignment: Assignment, todoId: string): string {
   const standing = assignment.notes.filter((note) => note !== assignment.why);
   const ruling = assignment.ruling !== assignment.why ? assignment.ruling : null;
   const made = assignment.artifacts.map(
@@ -55,6 +57,7 @@ export function assignmentPrompt(assignment: Assignment): string {
   );
   return [
     `Todo: ${assignment.title}`,
+    `\nTodo id: ${todoId} (what telos's tools take as todoId)`,
     assignment.brief ? `\n\n${assignment.brief}` : '',
     assignment.acceptance ? `\n\nDone when:\n${assignment.acceptance}` : '',
     assignment.reviews ? `\n\n${REVIEW_NOTE}` : '',

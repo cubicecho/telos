@@ -353,7 +353,7 @@ async function work(claim: Claim, pool: McpPool, resolved: ResolvedRunAgent, opt
   // its tools it loads or picks first, are its own, so the catalog and the
   // preselect below are left off for it.
   const config = resolved.remoteAgent ? remoteAgentConfig(resolved.config) : resolved.config;
-  const prompt = assignmentPrompt(assignment);
+  const prompt = assignmentPrompt(assignment, claim.todoId);
   const system = systemPromptFor(assignment, agent.prompt);
   feed.prompt({ system, user: prompt });
   const catalog = config.toolDiscovery === 'eager' ? undefined : pool.catalog();
