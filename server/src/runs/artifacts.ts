@@ -1,3 +1,4 @@
+import { bareLocation } from '@cubicecho/agent-core';
 import * as dbSchema from '@telos/db/schema';
 import { and, eq, inArray } from 'drizzle-orm';
 import { extendSchema, type GraphQLSchema, parse } from 'graphql';
@@ -63,21 +64,6 @@ const MAX_LABEL = 200;
 const MAX_MEDIA_TYPE = 200;
 /** The scheme the runner files a run's notes under. Not a client's to claim. */
 export const NOTE_LOCATION = 'telos:note/';
-
-/**
- * A location as it is compared: no scheme, no leading or trailing slashes. It
- * mirrors agent-core's `bareLocation` (exported from 8.0), which this will
- * import once the runner is on it.
- *
- * @param location The path or URI.
- * @returns The bare form, so `/work/a.md`, `work/a.md` and `file:///work/a.md` compare equal.
- */
-export function bareLocation(location: string): string {
-  return location
-    .trim()
-    .replace(/^[a-z][a-z0-9+.-]*:\/\//i, '')
-    .replace(/^\/+|\/+$/g, '');
-}
 
 /**
  * `value` trimmed, or BAD_USER_INPUT when it is empty or longer than `limit`.

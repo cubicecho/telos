@@ -647,8 +647,11 @@ rest with `finishRun`, where they land in `runs.events`, capped at
 `MAX_RUN_EVENTS`. That is the live view: the app polls the run. Artifacts are
 what the run made, one per location: read off a write/edit/move/delete tool
 call or a tool's link (agent-core's `runAgentLoop` `artifacts`, with telos's
-own tools kept out of detection), or said by the agent through the door's
-`record_artifact` (`telos__record_artifact`). The runner adds its notes
+own tools kept out of detection, and what a remote agent's own loop says it
+made), or said by the agent through the door's `record_artifact`
+(`telos__record_artifact`), which the runner names to the loop as
+`artifacts.tool` so the loop, or a remote agent's, points the model at it;
+nothing calls it but the model. The runner adds its notes
 (`telos:note/<id>`) and takes the loop's list from a failure as well as a
 result. `finishRun` stores what the run saw in `artifacts`, a reserved table
 no client can write, and folds the agent's word into it (`foldDeclared`). A
