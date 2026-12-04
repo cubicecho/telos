@@ -8,11 +8,13 @@ import { todos } from './todos.ts';
 import { users } from './users.ts';
 
 /**
- * How the board learned of an artifact. `declared` is a run's agent calling
- * `record_artifact` and saying what it made; `detected` is the runner reading a
- * write out of a tool call's name and arguments, which is a guess and kept as
- * one. Both are held against what the run's tools were seen to do. `client` is
- * an MCP client saying so from outside any run, which nothing can check.
+ * How the board learned of an artifact. `detected` is the run being seen
+ * making it: a write read out of a tool call's name and arguments, or a tool's
+ * link to it. `declared` is a run's agent saying so through the door's
+ * `record_artifact`; one whose location the run was seen writing is folded into
+ * that `detected` row when the run finishes, so a `declared` row is a claim
+ * nothing in the run was seen making. `client` is an MCP client saying so from
+ * outside any run, which nothing can check.
  */
 export const RUN_ARTIFACT_SOURCES = ['declared', 'detected'] as const;
 export const CLIENT_ARTIFACT_SOURCE = 'client';

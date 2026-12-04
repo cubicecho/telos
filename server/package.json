@@ -15,7 +15,7 @@
     "@better-auth/api-key": "^1.7.28",
     "@better-auth/sso": "^1.7.28",
     "@casl/ability": "^7.0.2",
-    "@cubicecho/agent-core": "^7.1.0",
+    "@cubicecho/agent-core": "^9.0.0",
     "@cubicecho/better-auth-oidc-pairing": "^1.1.0",
     "@cubicecho/graphql-better-auth": "^1.1.0",
     "@cubicecho/graphql-mcp": "^3.1.0",

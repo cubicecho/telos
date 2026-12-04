@@ -712,9 +712,9 @@ mutation deleteTodoNote(
 # Tells the board about something you made for a todo and stored somewhere
 # else: a file, a page, an uploaded object. The board keeps where it is and
 # what you call it, never a copy, and lists it on the todo as your word for
-# it, signed as this key. Recording the same location on the same todo again
-# updates the label, media type and size. For something to read on the todo
-# itself, use `add_todo_note`.
+# it. In a run, a file the run was seen writing takes your label. Recording
+# the same location on the same todo again updates the label, media type and
+# size. For something to read on the todo itself, use `add_todo_note`.
 mutation recordArtifact(
   # The todo it was made for.
   $todoId: ID!

@@ -11,13 +11,13 @@ import {
   type UsageTotals,
 } from '@cubicecho/agent-core';
 import type { ElicitHandler, McpPool } from '@cubicecho/agent-mcp-pool';
-import { ArtifactLog, type DescribeTool, detectsFor, noteArtifact } from './artifacts.ts';
+import { ArtifactLog, type DescribeTool, detectsFor, noteArtifact, recordArtifactTool } from './artifacts.ts';
 import { ASK_PERSON, ASK_PERSON_DEFINITION, ASKED_REPLY, questionOf } from './ask.ts';
 import { ELICIT_CANCEL, ELICITED_REPLY, elicitationQuestion } from './elicit.ts';
 import { assignmentPrompt, readReply, systemPromptFor } from './prompts.ts';
 import { type ResolvedRunAgent, remoteAgentConfig, resolveAgent, unrunnable } from './spec.ts';
 import type { Beat, Claim, RunEvent, RunPrompt, RunResult, RunUsage, Telos } from './telos.ts';
-import { openTools, TELOS_SERVER } from './tools.ts';
+import { openTools } from './tools.ts';
 
 // One run, start to finish: open the agent's tools, run the loop, keep the
 // lease, and tell telos what came of it. What happens to the todo is not
@@ -359,11 +359,10 @@ async function work(claim: Claim, pool: McpPool, resolved: ResolvedRunAgent, opt
   const catalog = config.toolDiscovery === 'eager' ? undefined : pool.catalog();
   const describe: DescribeTool = (name) => pool.describe(name);
 
-  // Only an agent with somewhere to store things besides the board is offered
-  // record_artifact, which the loop declares and answers: one with just telos
-  // has nothing to record, and would record its own answer as a file it never
-  // wrote.
-  const stores = (catalog ?? pool.catalog()).some((server) => server.id !== TELOS_SERVER && server.tools.length > 0);
+  // The door's record_artifact is where the model names what telos cannot see
+  // made (a shell's file, a remote service's) or labels what it did see. The
+  // loop, or a remote agent's own, tells the model so; it never calls it.
+  const artifactTool = recordArtifactTool(pool.tools(), describe);
 
   // Every agent may stop and ask a person (`ask_person`), and a server may ask
   // one mid-call. Either answer ends the loop (`end`) once the step's calls are
@@ -426,7 +425,7 @@ async function work(claim: Claim, pool: McpPool, resolved: ResolvedRunAgent, opt
         artifacts.note(noteArtifact(call.name, call.args, answer, claim.todoId, describe));
         return answer;
       },
-      artifacts: { declare: stores, detect: detectsFor(describe) },
+      artifacts: { detect: detectsFor(describe), ...(artifactTool ? { tool: artifactTool } : {}) },
       signal,
       hooks: {
         run: hooksOf(pool, log),

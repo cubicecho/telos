@@ -30,7 +30,7 @@ import { resultRows } from '../todos/blocking.ts';
 // Applied by graphql/permissions.ts after the switches and ai/reach.ts, to an
 // `agent` actor only. A mutation with no entry here writes nothing a run could reach
 // past (notes it signed: todos/notes.ts) or is closed to runs already
-// (`recordArtifact`, runs/artifacts.ts).
+// (`answerTodo`, ai/answers.ts).
 
 // biome-ignore lint/suspicious/noExplicitAny: drizzle-orm 1.0 table/column type compat
 type AnyDb = any;
@@ -229,6 +229,7 @@ const RUN_REACH: Record<string, (context: Context, run: Run, args: Args) => Prom
   deleteTodo: (context, run, args) => assertTodo(context, run, namedId(args.where), args.hard ? 'delete' : 'archive'),
   restoreTodo: (context, run, args) => assertTodo(context, run, namedId(args.where), null),
   addTodoNote: (context, run, args) => assertTodo(context, run, args.todoId, null),
+  recordArtifact: (context, run, args) => assertTodo(context, run, args.todoId, null),
   // Its own board, and nothing past it.
   updateProject: async (_context, run, args) => assertBoard(run, namedId(args.where)),
   saveBoardTemplate: async (_context, run, args) => assertBoard(run, args.projectId),
@@ -248,7 +249,6 @@ export const RUN_REACH_EXEMPT: Readonly<Record<string, string>> = {
   applyBoardTemplate: 'Only a board with no todos takes a template.',
   editTodoNote: 'A run rewrites only the notes it left (todos/notes.ts).',
   deleteTodoNote: 'A run takes back only the notes it left (todos/notes.ts).',
-  recordArtifact: 'Refused for a run (runs/artifacts.ts).',
   answerTodo: 'Refused for a run, or an agent could unblock itself (ai/answers.ts).',
 };
 

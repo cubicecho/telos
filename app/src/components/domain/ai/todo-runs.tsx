@@ -88,11 +88,20 @@ export function noteIdOf(artifact: Pick<ArtifactFieldsFragment, 'location'>): st
   return artifact.location.startsWith(NOTE_LOCATION) ? artifact.location.slice(NOTE_LOCATION.length) || null : null;
 }
 
-/** The source of an artifact an MCP client recorded outside any run. */
-const CLIENT_SOURCE = 'client';
-
 /** Said beside a client's artifact: nothing held it against what was done. */
 export const UNCHECKED = 'Recorded by a client, not checked by a run';
+/** Said beside a run's claim: its agent said so, and the run was not seen making it. */
+export const CLAIMED = "The run's agent said so; the run was not seen making it";
+
+/**
+ * The artifacts that are someone's word rather than something a run was seen
+ * to make, by source: the badge and the line under the label. A source not
+ * listed was observed, and its badge is the source itself.
+ */
+const WORD_OF: Readonly<Record<string, { badge: string; note: string }>> = {
+  client: { badge: 'unverified', note: UNCHECKED },
+  declared: { badge: "agent's word", note: CLAIMED },
+};
 
 /**
  * What an artifact's todo is called, for a list that spans todos.
@@ -112,8 +121,9 @@ export function todoLabelOf(
 /**
  * One artifact: a note on the card as a way into the thread, anything else as
  * where it lives. Either can be taken off the board, which removes the link and
- * leaves what it points at wherever it was stored. One a client recorded is
- * marked as its word, not as something a run was seen to make.
+ * leaves what it points at wherever it was stored. One a client recorded, or
+ * one a run's agent claimed without being seen making it, is marked as that
+ * caller's word, not as something a run was seen to make.
  */
 export function ArtifactRow({
   artifact,
@@ -169,7 +179,7 @@ export function ArtifactRow({
       </Pressable>
     );
   } else {
-    const unchecked = artifact.source === CLIENT_SOURCE;
+    const word = WORD_OF[artifact.source];
     body = (
       <>
         <View className="min-w-0 flex-1 gap-0.5">
@@ -179,10 +189,10 @@ export function ArtifactRow({
           <Text numberOfLines={1} className="text-foreground/60 text-xs">
             {[todoTitle, artifact.title ? artifact.location : null, artifact.mediaType].filter(Boolean).join(' · ')}
           </Text>
-          {unchecked ? <Text className="text-foreground/60 text-xs italic">{UNCHECKED}</Text> : null}
+          {word ? <Text className="text-foreground/60 text-xs italic">{word.note}</Text> : null}
         </View>
         <Badge variant="outline">{artifact.action}</Badge>
-        {unchecked ? <Badge variant="outline">unverified</Badge> : <Badge variant="secondary">{artifact.source}</Badge>}
+        {word ? <Badge variant="outline">{word.badge}</Badge> : <Badge variant="secondary">{artifact.source}</Badge>}
       </>
     );
   }

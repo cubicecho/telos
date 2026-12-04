@@ -5,9 +5,10 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { type Board, CLAIM, createBoard, FINISH, runnerClient } from '../board.ts';
 import { createClient, createTestDb, type TestClient, type TestDb } from '../helpers.ts';
 
-// Artifacts from outside a run, and artifacts whose todo is gone. A client
-// with an API key says what it made and the board keeps its word as exactly
-// that: source `client`, signed with the key. And an artifact outlives its
+// Artifacts recorded through the door, and artifacts whose todo is gone. A
+// client with an API key says what it made and the board keeps its word as
+// exactly that: source `client`, signed with the key. A run says it as its
+// agent: `declared`, folded into what the run was seen making when it finishes. And an artifact outlives its
 // todo: deleting the todo for good detaches what was made for it.
 
 let db: TestDb;
@@ -170,19 +171,59 @@ describe('recording an artifact as a client', () => {
     expect(mutations.__type.fields.map((field: { name: string }) => field.name)).not.toContain('recordArtifact');
   });
 
-  it('is not a run’s to call: a run has the runner’s, which is checked', async () => {
-    // A run's agent can never switch it on (door.ts, NOT_FOR_RUNS), so the
-    // lock refuses it before the resolver's own refusal is reached.
+  it('takes a run’s word on its own todo, as its agent’s, once per location', async () => {
+    const todoId = await board.addTodo('Write it');
+    const other = await board.addTodo('Someone else’s');
+    const { claimRun } = await runner.expectOk(CLAIM, { todoId, laneId: board.lanes[0].id });
+    const agent = createClient(db, board.userId, {
+      ai: true,
+      actor: { kind: 'agent', userId: board.userId, runId: claimRun.runId },
+    });
+    const { recordArtifact } = await agent.expectOk(RECORD, { todoId, location: '/work/plan.md', label: 'The plan' });
+    expect(recordArtifact).toMatchObject({
+      todoId,
+      location: '/work/plan.md',
+      title: 'The plan',
+      source: 'declared',
+      action: 'created',
+      runId: claimRun.runId,
+      actorKind: 'agent',
+    });
+    // The same file said again, bare, is the same row.
+    const again = await agent.expectOk(RECORD, { todoId, location: 'file:///work/plan.md', label: 'The final plan' });
+    expect(again.recordArtifact).toMatchObject({ id: recordArtifact.id, title: 'The final plan', action: 'updated' });
+    // A todo out of the run's reach is not there for it.
+    expect((await agent.expectError(RECORD, { todoId: other, ...PAGE })).code).toBe('NOT_FOUND');
+    expect(await db.select().from(dbSchema.artifacts)).toHaveLength(1);
+  });
+
+  it('folds a run’s word into what the run was seen making, and keeps the rest as claims', async () => {
     const todoId = await board.addTodo('Write it');
     const { claimRun } = await runner.expectOk(CLAIM, { todoId, laneId: board.lanes[0].id });
     const agent = createClient(db, board.userId, {
       ai: true,
       actor: { kind: 'agent', userId: board.userId, runId: claimRun.runId },
     });
-    const error = await agent.expectError(RECORD, { todoId, ...PAGE });
-    expect(error.code).toBe('FORBIDDEN');
-    expect(error.message).toMatch(/recordArtifact is switched off for this run's agent/);
-    expect(await db.select().from(dbSchema.artifacts)).toEqual([]);
+    await agent.expectOk(RECORD, { todoId, location: '/work/plan.md', label: 'The plan', mediaType: 'text/markdown' });
+    await agent.expectOk(RECORD, { todoId, location: 's3://bucket/report.pdf', label: 'The report' });
+    const written = { location: 'work/plan.md', source: 'detected', action: 'created', tool: 'write_file' };
+    await runner.expectOk(FINISH, {
+      id: claimRun.runId,
+      result: { status: 'OK', output: 'Done.', artifacts: [written] },
+    });
+    const rows = await db
+      .select({
+        location: dbSchema.artifacts.location,
+        source: dbSchema.artifacts.source,
+        title: dbSchema.artifacts.title,
+        mediaType: dbSchema.artifacts.mediaType,
+      })
+      .from(dbSchema.artifacts)
+      .orderBy(dbSchema.artifacts.location);
+    expect(rows).toEqual([
+      { location: 's3://bucket/report.pdf', source: 'declared', title: 'The report', mediaType: null },
+      { location: 'work/plan.md', source: 'detected', title: 'The plan', mediaType: 'text/markdown' },
+    ]);
   });
 
   it('refuses what it cannot keep, and says what to send instead', async () => {

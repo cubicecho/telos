@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { progressChunk, type RunEvent } from '@cubicecho/agent-core';
 import { Server as McpServer } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { CallToolRequestSchema, ElicitResultSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
@@ -33,7 +34,7 @@ const RUNNER_KEY = 'runner-secret';
 
 /** One scripted reply: words, or a tool call, which may come with the model's thinking. */
 type Reply =
-  | { content: string }
+  | { content: string; progress?: RunEvent[] }
   | { tool: string; args: Record<string, unknown>; thinking?: string }
   | { fail: number };
 
@@ -201,6 +202,12 @@ async function serveLlm(): Promise<string> {
         );
         res.write(chunk({}, 'tool_calls'));
       } else {
+        // A remote agent's own loop says what it did as progress chunks.
+        for (const event of reply.progress ?? []) {
+          res.write(
+            `data: ${JSON.stringify(progressChunk(event, { id: `c${calls}`, created: 0, model: 'tiny' }))}\n\n`,
+          );
+        }
         res.write(chunk({ role: 'assistant', content: reply.content }, null));
         res.write(chunk({}, 'stop'));
       }
@@ -404,11 +411,10 @@ describe('the runner', () => {
       ['note', '## Halfway there.\nMore to come.', 'agent', run.id],
       ['report', 'Wrote it.', 'agent', run.id],
     ]);
-    // With only the board to reach, there is nothing to record a file with.
     expect(offered).toContain('telos__add_todo_note');
-    // The door's record_artifact is a client's. A run has the runner's own.
-    expect(offered).not.toContain('telos__record_artifact');
-    expect(offered).not.toContain('record_artifact');
+    // A run says what it made through the door's record_artifact, the one way
+    // to name something made where telos cannot see.
+    expect(offered).toContain('telos__record_artifact');
     // The note it left is kept as a link to it.
     const made = await db.select().from(dbSchema.artifacts).where(eq(dbSchema.artifacts.todoId, todoId));
     expect(made).toEqual([
@@ -501,26 +507,37 @@ describe('the runner', () => {
     expect(hookStatus('ok')).toBe('ok');
   });
 
-  it('refuses to record a file no tool in the run wrote', async () => {
+  it('keeps a file no tool in the run wrote as its agent’s word for it', async () => {
     const desk = await serveTools('');
     await setServers([{ id: 'desk', name: 'Desk', url: desk.url }]);
     const todoId = await board.addTodo('Summarise it');
-    const told: string[] = [];
     let step = 0;
+    let system = '';
     llm.script = (messages, tools) => {
       step++;
       if (step === 1) {
-        expect(tools.map((tool) => tool.function.name)).toContain('record_artifact');
-        return { tool: 'record_artifact', args: { location: 'fs:///summary.md', title: 'Summary' } };
+        system = String(messages[0]?.content ?? '');
+        const names = tools.map((tool) => tool.function.name);
+        expect(names).toContain('telos__record_artifact');
+        // The loop never offers one of its own.
+        expect(names).not.toContain('record_artifact');
+        return {
+          tool: 'telos__record_artifact',
+          args: { todoId, location: 'fs:///summary.md', label: 'Summary' },
+        };
       }
-      told.push(String(messages.at(-1)?.content ?? ''));
       return { content: 'Here is the summary.' };
     };
 
     await cycle();
 
-    expect(told[0]).toContain('No tool call so far touched fs:///summary.md');
-    expect(await db.select().from(dbSchema.artifacts).where(eq(dbSchema.artifacts.todoId, todoId))).toEqual([]);
+    // The loop points the model at the door's tool.
+    expect(system).toContain('telos__record_artifact');
+    const [run] = await runsOf(todoId);
+    const made = await db.select().from(dbSchema.artifacts).where(eq(dbSchema.artifacts.todoId, todoId));
+    expect(made).toEqual([
+      expect.objectContaining({ location: 'fs:///summary.md', source: 'declared', title: 'Summary', runId: run.id }),
+    ]);
   });
 
   it('runs the agent’s hooks, keeps what it made, and shows its work as it goes', async () => {
@@ -548,8 +565,8 @@ describe('the runner', () => {
         expect(live.status).toBe('running');
         expect(live.events.map((event: dbSchema.RunEvent) => event.kind)).toContain('tool_call');
         return {
-          tool: 'record_artifact',
-          args: { location: '/work/plan.md', title: 'The plan', description: 'What happens first.' },
+          tool: 'telos__record_artifact',
+          args: { todoId, location: '/work/plan.md', label: 'The plan' },
         };
       }
       return { content: 'Planned.' };
@@ -574,9 +591,10 @@ describe('the runner', () => {
     expect(run.model).toBeTruthy();
     const made = await db.select().from(dbSchema.artifacts).where(eq(dbSchema.artifacts.todoId, todoId));
     expect(made).toEqual([
+      // Seen written, and named by the agent: one row, the write's, with the agent's title.
       expect.objectContaining({
         location: '/work/plan.md',
-        source: 'declared',
+        source: 'detected',
         action: 'created',
         serverSlug: 'desk',
         tool: 'write_file',
@@ -873,8 +891,45 @@ describe('a remote agent', () => {
     const names = (body.tools as Array<{ function: { name: string } }>).map((tool) => tool.function.name);
     expect(names).toContain('desk__write_file');
     expect(names).not.toContain('load_tools');
+    // The door's record_artifact is handed back like any of telos's tools, and
+    // the remote loop is told it is where the model names what it made.
+    expect(names).toContain('telos__record_artifact');
+    expect(names).not.toContain('record_artifact');
+    expect(body.agent_core).toMatchObject({ artifactTool: 'telos__record_artifact' });
     const [run] = await runsOf(todoId);
     expect(run.status).toBe('ok');
+  });
+
+  it('keeps what the remote agent’s own loop says it made', async () => {
+    await db.update(dbSchema.agents).set({ remoteAgent: true }).where(eq(dbSchema.agents.id, board.agentId));
+    const made = (seq: number, source?: 'detected'): RunEvent => ({
+      kind: 'artifact',
+      runId: 'remote-run',
+      seq,
+      at: 0,
+      exchange: '',
+      ok: null,
+      usage: null,
+      id: `remote_call_${seq}`,
+      name: 'Write',
+      text: `/work/report-${seq}.md`,
+      link: { uri: `/work/report-${seq}.md`, name: `report-${seq}.md` },
+      ...(source ? { source, action: 'created' } : {}),
+    });
+    llm.script = () => ({ content: 'Done.', progress: [made(1, 'detected'), made(2)] });
+    const todoId = await board.addTodo('Report on it');
+
+    await cycle();
+
+    const [run] = await runsOf(todoId);
+    expect(run.status).toBe('ok');
+    const rows = await db.select().from(dbSchema.artifacts).where(eq(dbSchema.artifacts.todoId, todoId));
+    expect(rows.map((row: typeof dbSchema.artifacts.$inferSelect) => [row.location, row.source, row.runId])).toEqual(
+      expect.arrayContaining([
+        ['/work/report-1.md', 'detected', run.id],
+        ['/work/report-2.md', 'detected', run.id],
+      ]),
+    );
   });
 
   /** What a run's first request to the model says, for a todo added now. */

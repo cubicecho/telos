@@ -99,7 +99,7 @@ const TOOLS = [
   { name: 'todos', writes: false, forRuns: true, runDefault: true },
   { name: 'create_todo', writes: true, forRuns: true, runDefault: true },
   { name: 'move_todo', writes: true, forRuns: true, runDefault: false },
-  { name: 'record_artifact', writes: true, forRuns: false, runDefault: false },
+  { name: 'answer_todo', writes: true, forRuns: false, runDefault: false },
 ].map((tool) => ({ __typename: 'McpTool', description: `What ${tool.name} does.\nMore.`, ...tool }));
 
 const tools = { request: { query: McpToolsDocument }, result: { data: { mcpTools: TOOLS } } };
@@ -631,7 +631,7 @@ describe('AgentManager', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Edit Reviewer' }));
     expect(await screen.findByRole('switch', { name: 'todos' })).toBeChecked();
-    expect(screen.queryByRole('switch', { name: 'record_artifact' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'answer_todo' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Defaults' })).toBeDisabled();
     // Turning one on keeps the rest as the defaults had them.
     await user.click(screen.getByRole('switch', { name: 'move_todo' }));

@@ -4,13 +4,13 @@ import { TELOS_SERVER } from './tools.ts';
 // Recognising what a run left behind. Pure: nothing here talks to telos, which
 // is told once, in the finish.
 //
-// Most of it is agent-core's: the loop answers `record_artifact` itself, and
-// believes a declaration only where some call in the run carried that
-// location, since a model left alone with only the board will otherwise "save"
-// its answer to a file it never wrote; and it reads every successful call for
-// the shape of a write, which is a guess and is sent as one (`detected`). What
-// stays here is the board's own: a note the agent adds to its todo is kept as
-// a link to that note (`telos:note/<id>`), so the board can open the thread at
+// Most of it is agent-core's: it keeps what a call linked to, reads every
+// successful call for the shape of a write, which is a guess and is sent as
+// one (`detected`), and counts what a remote agent's own loop says it made.
+// What the model names itself goes through the door's `record_artifact`,
+// which the loop only points the model at (`recordArtifactTool`). What stays
+// here is the board's own: a note the agent adds to its todo is kept as a
+// link to that note (`telos:note/<id>`), so the board can open the thread at
 // it, and the shape telos stores an artifact in.
 
 export type ArtifactAction = 'created' | 'updated' | 'moved' | 'deleted';
@@ -47,6 +47,28 @@ export const detectsFor =
   (describe: DescribeTool) =>
   (call: ToolCallRequest): boolean =>
     describe(call.name)?.serverId !== TELOS_SERVER;
+
+/** The door's tool a run names what it made with. */
+const RECORD_ARTIFACT = 'record_artifact';
+
+/**
+ * The door's `record_artifact` among a run's tools, under the name the pool
+ * gives it, for the loop to point the model at.
+ *
+ * @param tools The run's tools.
+ * @param describe Who offers each tool.
+ * @returns Its qualified name, or `undefined` where the run's agent has it off.
+ */
+export function recordArtifactTool(
+  tools: ReadonlyArray<{ function: { name: string } }>,
+  describe: DescribeTool,
+): string | undefined {
+  const names = tools.map((tool) => tool.function.name);
+  return names.find((name) => {
+    const info = describe(name);
+    return info?.serverId === TELOS_SERVER && info.name === RECORD_ARTIFACT;
+  });
+}
 
 /**
  * One of the loop's artifacts in the shape telos stores. A link has no word in
