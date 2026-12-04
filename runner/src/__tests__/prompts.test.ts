@@ -111,9 +111,12 @@ describe('the seeded prompts', () => {
   });
 });
 
+/** The todo a run works, as its claim names it. */
+const TODO_ID = '01a23c00-0000-7000-8000-000000000001';
+
 describe('assignmentPrompt', () => {
   it('gives the todo, its criteria, the last report, why it came back, then the other notes', () => {
-    const prompt = assignmentPrompt(ASSIGNMENT);
+    const prompt = assignmentPrompt(ASSIGNMENT, TODO_ID);
     const order = [
       'Todo: Add a search box',
       'On the todos page.',
@@ -129,18 +132,28 @@ describe('assignmentPrompt', () => {
     expect(prompt).not.toContain(REVIEW_NOTE);
   });
 
+  it('names the todo by its id, for the tools that take one', () => {
+    const prompt = assignmentPrompt(ASSIGNMENT, TODO_ID);
+
+    expect(prompt).toContain(`Todo id: ${TODO_ID}`);
+    expect(prompt.indexOf('Todo id:')).toBeLessThan(prompt.indexOf('On the todos page.'));
+  });
+
   it('tells a reviewer it rules on the work, and where the work is', () => {
-    const prompt = assignmentPrompt({
-      ...ASSIGNMENT,
-      reviews: true,
-      report: null,
-      why: null,
-      ruling: 'FAIL\n- Typing filters the list: not met.',
-      artifacts: [
-        { location: 'src/search.tsx', action: 'updated', title: 'The search box' },
-        { location: 'https://example.com/pr/1', action: 'created', title: null },
-      ],
-    });
+    const prompt = assignmentPrompt(
+      {
+        ...ASSIGNMENT,
+        reviews: true,
+        report: null,
+        why: null,
+        ruling: 'FAIL\n- Typing filters the list: not met.',
+        artifacts: [
+          { location: 'src/search.tsx', action: 'updated', title: 'The search box' },
+          { location: 'https://example.com/pr/1', action: 'created', title: null },
+        ],
+      },
+      TODO_ID,
+    );
 
     expect(prompt).toContain(REVIEW_NOTE);
     expect(prompt).not.toContain('What the last agent reported');
@@ -154,7 +167,7 @@ describe('assignmentPrompt', () => {
 
   it('gives the last ruling once, when it is already why the todo came back', () => {
     const ruling = 'FAIL\n- Typing filters the list: not met.';
-    const prompt = assignmentPrompt({ ...ASSIGNMENT, ruling, why: ruling });
+    const prompt = assignmentPrompt({ ...ASSIGNMENT, ruling, why: ruling }, TODO_ID);
 
     expect(prompt).not.toContain('The last ruling on this todo');
     expect(prompt.match(/not met\./g)).toHaveLength(1);
