@@ -620,7 +620,14 @@ describe('the board’s agents and runs', () => {
     const { todoId, token } = await liveRun(b);
     const url = await serve();
     const run = await connectRun(url, token);
-    const defaults = [...READS, 'set_todo_dependencies', 'add_todo_note', 'edit_todo_note', 'delete_todo_note'];
+    const defaults = [
+      ...READS,
+      'set_todo_dependencies',
+      'add_todo_note',
+      'edit_todo_note',
+      'delete_todo_note',
+      'record_artifact',
+    ];
     expect((await run.listTools()).tools.map((tool) => tool.name).sort()).toEqual([...defaults].sort());
     expect(await callError(run, 'move_todo', { id: todoId, laneId: b.lanes[1].id })).toMatch(
       /Tool move_todo not found/,
@@ -631,14 +638,14 @@ describe('the board’s agents and runs', () => {
     );
     await call(run, 'add_todo_note', { todoId, body: 'Halfway.' });
 
-    // Its agent switches the rest on, all but `record_artifact` (a run has the
-    // runner's) and `answer_todo` (a run asks with the runner's `ask_person`).
+    // Its agent switches the rest on, all but `answer_todo` (a run asks with
+    // the runner's `ask_person`).
     await setRunTools(b, []);
     const opened = await connectRun(url, token);
     expect((await opened.listTools()).tools.map((tool) => tool.name).sort()).toEqual(
-      TOOLS.filter((name) => name !== 'record_artifact' && name !== 'answer_todo').sort(),
+      TOOLS.filter((name) => name !== 'answer_todo').sort(),
     );
-    expect(await callError(opened, 'record_artifact', { todoId })).toMatch(/Tool record_artifact not found/);
+    expect(await callError(opened, 'answer_todo', { todoId, text: 'Yes' })).toMatch(/Tool answer_todo not found/);
 
     // And can switch a default one off.
     await setRunTools(b, ['add_todo_note']);
@@ -728,7 +735,8 @@ describe('the board’s agents and runs', () => {
     expect(named('todos')).toEqual({ name: 'todos', forRuns: true, runDefault: true });
     expect(named('create_todo')).toEqual({ name: 'create_todo', forRuns: true, runDefault: false });
     expect(named('move_todo')).toEqual({ name: 'move_todo', forRuns: true, runDefault: false });
-    expect(named('record_artifact')).toEqual({ name: 'record_artifact', forRuns: false, runDefault: false });
+    expect(named('record_artifact')).toEqual({ name: 'record_artifact', forRuns: true, runDefault: true });
+    expect(named('answer_todo')).toEqual({ name: 'answer_todo', forRuns: false, runDefault: false });
   });
 });
 

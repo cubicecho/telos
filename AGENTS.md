@@ -363,7 +363,8 @@ edited in the agent form): null is the run default (`runToolsOff` in
 `door.ts`: every read, `set_todo_dependencies` and the note tools; not
 `create_todo`, since a run's pieces of its own todo come back in its reply),
 computed in code so a tool the door gains later is off for a run until
-someone switches it on; `record_artifact` is never a run's (`NOT_FOR_RUNS`).
+someone switches it on; `record_artifact` is on for a run by default, and
+`answer_todo` is never a run's (`NOT_FOR_RUNS`).
 Whatever its switches say, a run writes only its own todo, the todos under it
 and the todos a run of its todo created, and its own board
 (`runs/run-reach.ts`, applied by the permissions map after `ai/reach.ts`): out of
@@ -644,26 +645,29 @@ timeout rather than its own 10s.
 (tool calls, tool results, hook notes, notices) with each heartbeat and the
 rest with `finishRun`, where they land in `runs.events`, capped at
 `MAX_RUN_EVENTS`. That is the live view: the app polls the run. Artifacts are
-what the run made, declared by the agent through `record_artifact` or read off
-a write/edit/move/delete tool call, one per location. Both are agent-core's
-(`runAgentLoop`'s `artifacts`: the loop declares and answers the tool, and
-believes a declaration only where some call in the run touched that
-location); the runner only offers the tool to an agent with a server besides
-telos, keeps telos's own tools out of detection, adds its notes
-(`telos:note/<id>`), and takes the loop's list from a failure as well as a
-result. `finishRun` stores them in `artifacts`, a reserved table no client can
-write. A stopped run keeps its events but no artifacts.
+what the run made, one per location: read off a write/edit/move/delete tool
+call or a tool's link (agent-core's `runAgentLoop` `artifacts`, with telos's
+own tools kept out of detection), or said by the agent through the door's
+`record_artifact` (`telos__record_artifact`). The runner adds its notes
+(`telos:note/<id>`) and takes the loop's list from a failure as well as a
+result. `finishRun` stores what the run saw in `artifacts`, a reserved table
+no client can write, and folds the agent's word into it (`foldDeclared`). A
+stopped run keeps its events but no artifacts.
 
 **An artifact says who vouches for it, and outlives its todo.** `source` is
-`declared` or `detected` for what a run reported (`RUN_ARTIFACT_SOURCES`, the
-only two `finishRun` accepts) and `client` for what an MCP client recorded with
-`recordArtifact` (`runs/artifacts.ts`, `record_artifact` on `/mcp`): a
-location and a label on a todo the caller can see, signed like a note
-(`actor_kind`, `actor_key_id`), and checked by nothing. So `client` is its own
-source, the app marks it unverified, and a run cannot use the mutation: it is
-refused for an `agent` actor and the runner hides the door's tool
-(`hiddenTools` in `runner/src/tools.ts`), leaving the run its own checked
-`record_artifact`. Recording the same location on the same todo again updates
+`detected` for what a run was seen making (`finishRun` accepts it and
+`declared`, `RUN_ARTIFACT_SOURCES`), `declared` for what a run's agent said
+through `recordArtifact` (`runs/artifacts.ts`, `record_artifact` on `/mcp`),
+and `client` for what an MCP client with a key recorded the same way. A run's
+declaration is kept with the run (`run_id`, `actor_kind` `agent`), on a todo in
+its reach (`run-reach.ts`), one row per location bare (`bareLocation`). When
+the run finishes, a declaration whose location one of its reported `detected`
+rows has gives that row its title, description and media type and is removed,
+so the file is listed once, as seen, under the agent's words; the rest stay
+`declared`, claims nothing in the run was seen making, which the app marks as
+the agent's word. A client's row is a location and a label on a todo the caller
+can see, signed like a note (`actor_kind`, `actor_key_id`), and checked by
+nothing, so the app marks it unverified. Recording the same location on the same todo again updates
 the row. `artifacts.todo_id` is nullable with `ON DELETE SET NULL`: deleting a
 todo for good detaches its artifacts, and the `todos_detach_artifacts` trigger
 writes the todo's title into `todo_title` first, so every delete path keeps it.

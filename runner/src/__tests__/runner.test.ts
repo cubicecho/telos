@@ -404,11 +404,10 @@ describe('the runner', () => {
       ['note', '## Halfway there.\nMore to come.', 'agent', run.id],
       ['report', 'Wrote it.', 'agent', run.id],
     ]);
-    // With only the board to reach, there is nothing to record a file with.
     expect(offered).toContain('telos__add_todo_note');
-    // The door's record_artifact is a client's. A run has the runner's own.
-    expect(offered).not.toContain('telos__record_artifact');
-    expect(offered).not.toContain('record_artifact');
+    // A run says what it made through the door's record_artifact, the one way
+    // to name something made where telos cannot see.
+    expect(offered).toContain('telos__record_artifact');
     // The note it left is kept as a link to it.
     const made = await db.select().from(dbSchema.artifacts).where(eq(dbSchema.artifacts.todoId, todoId));
     expect(made).toEqual([

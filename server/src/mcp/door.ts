@@ -106,7 +106,8 @@ export function toolsCalling(field: string, args: Record<string, unknown>): stri
 
 /**
  * The writing tools a run has unless its agent says otherwise: it orders the
- * pieces of its todo, leaves notes and takes back its own. Every reading tool
+ * pieces of its todo, leaves notes and takes back its own, and says what it
+ * made (`record_artifact`, kept as its word: runs/artifacts.ts). Every reading tool
  * is on as well. Adding work is off: a run that would break its todo up says so
  * in its reply, as a split, which makes the pieces its todo's. What adds to the
  * board, changes work already on it, or reaches past it (projects, requests,
@@ -117,16 +118,15 @@ export const RUN_DEFAULT_WRITES: ReadonlySet<string> = new Set([
   'add_todo_note',
   'edit_todo_note',
   'delete_todo_note',
+  'record_artifact',
 ]);
 
 /**
- * Door tools a run never has, whatever its agent says. A run records what it
- * made with the runner's own `record_artifact`, which the runner checks; the
- * door's is a client's word, and is refused for a run (runs/artifacts.ts).
- * A run asks a person with the runner's `ask_person`, and never answers one
- * (ai/answers.ts), or it could unblock itself.
+ * Door tools a run never has, whatever its agent says. A run asks a person
+ * with the runner's `ask_person`, and never answers one (ai/answers.ts), or it
+ * could unblock itself.
  */
-export const NOT_FOR_RUNS: ReadonlySet<string> = new Set(['record_artifact', 'answer_todo']);
+export const NOT_FOR_RUNS: ReadonlySet<string> = new Set(['answer_todo']);
 
 /**
  * Whether a run has a tool when its agent has never said: every read, and the

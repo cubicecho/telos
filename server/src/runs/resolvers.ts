@@ -23,7 +23,7 @@ import { attachResolvers } from '../graphql/attach-resolvers.ts';
 import { instanceAiOn } from '../instance/settings.ts';
 import { assertNoCycle, findBlocked } from '../todos/blocking.ts';
 import { stampActor } from '../todos/provenance.ts';
-import { NOTE_LOCATION } from './artifacts.ts';
+import { foldDeclared, NOTE_LOCATION } from './artifacts.ts';
 import { dropRunRequests, expireLapsedRuns, LEASE_SECONDS, readyTodos } from './ready.ts';
 import { markRunnerSeen } from './runner-seen.ts';
 import { openSession } from './todo-sessions.ts';
@@ -740,6 +740,7 @@ async function finish(context: Context, runId: string, result: RunResultInput): 
         runId: run.id,
       });
       const made = artifactRows(run, result.artifacts);
+      await foldDeclared(tx, run.id, made);
       if (made.length > 0) await tx.insert(dbSchema.artifacts).values(made);
       const [asked] = await tx
         .update(dbSchema.runs)
@@ -828,7 +829,9 @@ async function finish(context: Context, runId: string, result: RunResultInput): 
 
     // What it made exists whatever became of the run, so a failed run's files
     // are listed too.
+    // The agent's own words for them are folded in (runs/artifacts.ts).
     const artifacts = artifactRows(run, result.artifacts);
+    await foldDeclared(tx, run.id, artifacts);
     if (artifacts.length > 0) await tx.insert(dbSchema.artifacts).values(artifacts);
 
     const [finished] = await tx
