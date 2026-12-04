@@ -1,3 +1,10 @@
+## [12.1.1](https://github.com/cubicecho/telos/compare/v12.1.0...v12.1.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **runner:** tell a run its todo's id ([fd05b36](https://github.com/cubicecho/telos/commit/fd05b36e1d7d834ef1097fadff8989caae77beab))
+
 # [12.1.0](https://github.com/cubicecho/telos/compare/v12.0.0...v12.1.0) (2026-12-04)
 
 
