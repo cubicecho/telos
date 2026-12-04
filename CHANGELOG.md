@@ -1,3 +1,17 @@
+# [12.1.0](https://github.com/cubicecho/telos/compare/v12.0.0...v12.1.0) (2026-12-04)
+
+
+### Bug Fixes
+
+* **runner:** offer a remote agent no record_artifact of the runner's ([129e6ef](https://github.com/cubicecho/telos/commit/129e6ef8a3bfe52339972ea9d73b2337888eecef))
+
+
+### Features
+
+* **app:** mark a run's unseen claims as its agent's word ([4fac3b9](https://github.com/cubicecho/telos/commit/4fac3b9a677c9ca0dbb1b6337fd0b3b6d692943b))
+* **runner:** point the loop at the door's record_artifact ([644ed67](https://github.com/cubicecho/telos/commit/644ed67268b9543d8452814e519207b52309df20))
+* **server:** let a run record what it made through the door's record_artifact ([ce0c1bb](https://github.com/cubicecho/telos/commit/ce0c1bb8527e609c05d0fd7c86dd84542918d8bf))
+
 # [12.0.0](https://github.com/cubicecho/telos/compare/v11.4.0...v12.0.0) (2026-11-29)
 
 
