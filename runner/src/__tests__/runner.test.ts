@@ -873,6 +873,8 @@ describe('a remote agent', () => {
     const names = (body.tools as Array<{ function: { name: string } }>).map((tool) => tool.function.name);
     expect(names).toContain('desk__write_file');
     expect(names).not.toContain('load_tools');
+    // Its own loop has a record_artifact, and refuses a request offering another.
+    expect(names).not.toContain('record_artifact');
     const [run] = await runsOf(todoId);
     expect(run.status).toBe('ok');
   });

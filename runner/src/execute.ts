@@ -362,8 +362,11 @@ async function work(claim: Claim, pool: McpPool, resolved: ResolvedRunAgent, opt
   // Only an agent with somewhere to store things besides the board is offered
   // record_artifact, which the loop declares and answers: one with just telos
   // has nothing to record, and would record its own answer as a file it never
-  // wrote.
-  const stores = (catalog ?? pool.catalog()).some((server) => server.id !== TELOS_SERVER && server.tools.length > 0);
+  // wrote. A remote agent is never offered it: its own loop (ai-router's) has a
+  // record_artifact of its own, and refuses a request that offers one beside it.
+  const stores =
+    !resolved.remoteAgent &&
+    (catalog ?? pool.catalog()).some((server) => server.id !== TELOS_SERVER && server.tools.length > 0);
 
   // Every agent may stop and ask a person (`ask_person`), and a server may ask
   // one mid-call. Either answer ends the loop (`end`) once the step's calls are
