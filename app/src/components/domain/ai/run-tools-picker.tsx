@@ -9,10 +9,10 @@ import { McpToolsDocument } from '@/lib/graphql';
 /**
  * Which of telos's own tools an agent's runs have, one switch per tool of the
  * MCP door, as a key has (api-key-manager.tsx). Null is the run default:
- * every read, adding todos and their dependencies, and notes; what the door
+ * every read, todos' dependencies, notes and recording artifacts; what the door
  * adds later follows it. A list is exactly the tools that are off.
  *
- * A tool no run may have (`record_artifact`: a run has the runner's) is not
+ * A tool no run may have (`answer_todo`: a run could unblock itself) is not
  * shown. Whatever is switched on, a run writes only its own todo's tree and
  * what it made, and never moves, archives or deletes its own todo.
  */

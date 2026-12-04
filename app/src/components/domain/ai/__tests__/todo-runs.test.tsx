@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { CancelRunDocument, DeleteArtifactDocument, DeleteRunDocument, TodoRunsDocument } from '@/lib/graphql';
-import { TodoRuns, UNCHECKED } from '../todo-runs';
+import { CLAIMED, TodoRuns, UNCHECKED } from '../todo-runs';
 import { fullRun, run, runMock } from './run-fixtures';
 
 function runs(rows: unknown[], artifacts: unknown[] = []) {
@@ -149,7 +149,7 @@ describe('TodoRuns', () => {
             todoTitle: null,
             id: 'x1',
             location: 'docs/plan.md',
-            source: 'declared',
+            source: 'detected',
             action: 'created',
             serverSlug: 'files',
             tool: 'write_file',
@@ -166,9 +166,41 @@ describe('TodoRuns', () => {
     expect(await screen.findByText('The plan')).toBeInTheDocument();
     expect(screen.getByText('docs/plan.md · text/markdown')).toBeInTheDocument();
     expect(screen.getByText('created')).toBeInTheDocument();
-    expect(screen.getByText('declared')).toBeInTheDocument();
+    expect(screen.getByText('detected')).toBeInTheDocument();
     expect(screen.queryByText('unverified')).not.toBeInTheDocument();
     expect(screen.queryByText(UNCHECKED)).not.toBeInTheDocument();
+    expect(screen.queryByText(CLAIMED)).not.toBeInTheDocument();
+  });
+
+  it("marks what a run's agent claimed, unseen, as its word", async () => {
+    show([
+      runs(
+        [],
+        [
+          {
+            __typename: 'Artifact',
+            todoId: 't1',
+            todoTitle: null,
+            id: 'x2',
+            location: '/srv/out/report.pdf',
+            source: 'declared',
+            action: 'created',
+            serverSlug: null,
+            tool: null,
+            title: 'The report',
+            description: null,
+            mediaType: 'application/pdf',
+            sizeBytes: null,
+            createdAt: '2026-09-24T10:00:30.000Z',
+          },
+        ],
+      ),
+    ]);
+
+    expect(await screen.findByText('The report')).toBeInTheDocument();
+    expect(screen.getByText("agent's word")).toBeInTheDocument();
+    expect(screen.getByText(CLAIMED)).toBeInTheDocument();
+    expect(screen.queryByText('declared')).not.toBeInTheDocument();
   });
 
   it('marks what a client recorded as its word, not as something a run made', async () => {
