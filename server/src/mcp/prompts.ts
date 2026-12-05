@@ -1,5 +1,5 @@
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { z } from 'zod/v3';
+import type { McpServer } from '@cubicecho/mcp-host';
+import { z } from 'zod';
 
 // The prompts offered beside the MCP door's tools (mcp/endpoint.ts).
 //
@@ -91,14 +91,14 @@ Call \`projects\` to see the boards open to you, with their lanes in order, befo
 putting anything onto one.`;
 
 /**
- * One prompt. `args` is a zod raw shape of strings, since MCP prompt arguments
+ * One prompt. `args` is a zod object of strings, since MCP prompt arguments
  * are strings; `render` is handed whatever of them arrived.
  */
 interface Prompt {
   name: string;
   title: string;
   description: string;
-  args?: Record<string, z.ZodString | z.ZodOptional<z.ZodString>>;
+  args?: z.ZodObject<Record<string, z.ZodString | z.ZodOptional<z.ZodString>>>;
   render: (args: Record<string, string | undefined>) => string;
 }
 
@@ -116,10 +116,10 @@ export const PROMPTS: readonly Prompt[] = [
     name: 'start_project',
     title: 'Get new work started on a fitting board',
     description: 'Finds the board a new body of work belongs on, or makes one, then puts the first request onto it.',
-    args: {
+    args: z.object({
       goal: z.string().describe('What the work is for, in as much detail as you have.'),
       name: z.string().optional().describe('What the board should be called, if a new one is needed.'),
-    },
+    }),
     render: (args) => `Get this work started on a Telos board.
 
 **The work:** ${args.goal}
@@ -151,10 +151,10 @@ Finish by reporting the project, the request's id and the lane it is in.`,
       "Turns a request in somebody's own words into a todo on a board that exists: resolving " +
       'the project, writing a brief and acceptance the first agent can use, and checking where ' +
       'it landed.',
-    args: {
+    args: z.object({
       project,
       request: z.string().describe('What is being asked for, in the words it was asked in.'),
-    },
+    }),
     render: (args) => `Hand this request to an existing Telos board.
 
 **Board:** ${args.project}
@@ -180,7 +180,7 @@ carry the agents' reports and verdicts.`,
       "Reads a board's todos, threads and histories, explains why each stuck todo is where it " +
       'is, and proposes one thing per todo: a note and a retry, a move, a withdrawal, or what ' +
       'its owner should do.',
-    args: { project },
+    args: z.object({ project }),
     render: (args) => `Work out what is stuck on this Telos board, and what should be done about it.
 
 **Board:** ${args.project}

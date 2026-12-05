@@ -2,9 +2,16 @@ import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { progressChunk, type RunEvent } from '@cubicecho/agent-core';
-import { Server as McpServer } from '@modelcontextprotocol/sdk/server/index.js';
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { CallToolRequestSchema, ElicitResultSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
+import {
+  createMcpHttpHandler,
+  createMcpServer,
+  inputRequired,
+  isSpecType,
+  type McpServerFactory,
+  ProtocolEra,
+  type Tool,
+} from '@cubicecho/mcp-host';
+import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
 import * as dbSchema from '@telos/db/schema';
 import { eq } from 'drizzle-orm';
 import express from 'express';
@@ -232,112 +239,152 @@ async function serveLlm(): Promise<string> {
   return `${origin}/v1`;
 }
 
-/**
- * An agent's own MCP server: a file tool to write with, and a memory tool its
- * hook calls before every turn. Stateless, a server per request.
- *
- * @param recalled What the memory tool answers.
- * @returns Its URL, the files written through it, and what the memory tool was called with.
- */
-async function serveTools(
-  recalled: string,
-): Promise<{ url: string; written: Map<string, string>; recalls: Array<Record<string, unknown>> }> {
-  const written = new Map<string, string>();
-  const recalls: Array<Record<string, unknown>> = [];
-  const app = express();
-  app.post('/mcp', express.json(), async (req, res) => {
-    const server = new McpServer({ name: 'desk', version: '0' }, { capabilities: { tools: {} } });
-    server.setRequestHandler(ListToolsRequestSchema, async () => ({
-      tools: [
-        {
-          name: 'write_file',
-          description: 'Writes a file.',
-          inputSchema: {
-            type: 'object' as const,
-            properties: { path: { type: 'string' }, content: { type: 'string' } },
-            required: ['path', 'content'],
-          },
-        },
-        { name: 'recall', description: 'What you remember.', inputSchema: { type: 'object' as const, properties: {} } },
-      ],
-    }));
-    server.setRequestHandler(CallToolRequestSchema, async (request) => {
-      if (request.params.name === 'write_file') {
-        const args = request.params.arguments as { path: string; content: string };
-        written.set(args.path, args.content);
-        return { content: [{ type: 'text', text: 'Written.' }] };
-      }
-      recalls.push(request.params.arguments ?? {});
-      return { content: [{ type: 'text', text: recalled }] };
-    });
-    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
-    res.on('close', () => {
-      void transport.close();
-      void server.close();
-    });
-    await server.connect(transport);
-    await transport.handleRequest(req, res, req.body);
-  });
-  return { url: `${await listen(app)}/mcp`, written, recalls };
-}
+/** Both protocol eras, for the tests of what a run does with an agent's own servers. */
+const ERAS = [ProtocolEra.Modern, ProtocolEra.Legacy] as const;
 
 /**
- * A server whose one tool asks a person before it does anything: MCP's
- * elicitation. Stateful, unlike `serveTools`, since the answer comes back on a
- * request of its own and has to find the call that is waiting for it.
+ * Serves an MCP server on /mcp in one protocol era. Modern is mcp-host's door,
+ * which answers both eras, so the runner's pool settles on modern. Legacy is a
+ * 2025-only server keeping a session per client, as a 2025 server does: the
+ * pool's probe for modern is refused, and it falls back to the 2025 handshake.
  *
- * @returns Its URL, and how each question it asked was answered.
+ * @param factory Builds the server.
+ * @param era The era it speaks.
+ * @returns Its URL.
  */
-async function serveAsking(): Promise<{ url: string; answers: string[] }> {
-  const answers: string[] = [];
-  const transports = new Map<string, StreamableHTTPServerTransport>();
+async function serveMcp(factory: McpServerFactory, era: ProtocolEra): Promise<string> {
   const app = express();
+  if (era === ProtocolEra.Modern) {
+    const door = createMcpHttpHandler(factory);
+    closers.push(() => door.close());
+    app.all('/mcp', express.json(), door);
+    return `${await listen(app)}/mcp`;
+  }
+  const sessions = new Map<string, NodeStreamableHTTPServerTransport>();
   app.all('/mcp', express.json(), async (req, res) => {
     const id = req.headers['mcp-session-id'];
-    let transport = typeof id === 'string' ? transports.get(id) : undefined;
-    if (!transport) {
-      const opened: StreamableHTTPServerTransport = new StreamableHTTPServerTransport({
+    let transport = typeof id === 'string' ? sessions.get(id) : undefined;
+    if (transport === undefined) {
+      const opened: NodeStreamableHTTPServerTransport = new NodeStreamableHTTPServerTransport({
         sessionIdGenerator: randomUUID,
         onsessioninitialized: (sessionId) => {
-          transports.set(sessionId, opened);
+          sessions.set(sessionId, opened);
         },
       });
-      const server = new McpServer({ name: 'deploys', version: '0' }, { capabilities: { tools: {} } });
-      server.setRequestHandler(ListToolsRequestSchema, async () => ({
-        tools: [
-          { name: 'release', description: 'Releases it.', inputSchema: { type: 'object' as const, properties: {} } },
-        ],
-      }));
-      server.setRequestHandler(CallToolRequestSchema, async (_request, extra) => {
-        const answer = await extra.sendRequest(
-          {
-            method: 'elicitation/create',
-            params: {
-              message: 'Which environment?',
-              requestedSchema: {
-                type: 'object',
-                properties: {
-                  environment: { type: 'string', enum: ['staging', 'production'] },
-                  token: { type: 'string', title: 'Deploy token' },
-                },
-                required: ['environment'],
-              },
-            },
-          },
-          ElicitResultSchema,
-        );
-        answers.push(answer.action);
-        return answer.action === 'accept'
-          ? { content: [{ type: 'text', text: 'Released.' }] }
-          : { content: [{ type: 'text', text: 'Nobody said where to.' }], isError: true };
-      });
+      const server = await factory({ era: ProtocolEra.Legacy });
       closers.push(() => server.close());
       await server.connect(opened);
       transport = opened;
     }
     await transport.handleRequest(req, res, req.body);
   });
-  return { url: `${await listen(app)}/mcp`, answers };
+  return `${await listen(app)}/mcp`;
+}
+
+/** What the agent's own server lists. */
+const DESK_TOOLS: Tool[] = [
+  {
+    name: 'write_file',
+    description: 'Writes a file.',
+    inputSchema: {
+      type: 'object',
+      properties: { path: { type: 'string' }, content: { type: 'string' } },
+      required: ['path', 'content'],
+    },
+  },
+  { name: 'recall', description: 'What you remember.', inputSchema: { type: 'object', properties: {} } },
+];
+
+/**
+ * An agent's own MCP server: a file tool to write with, and a memory tool its
+ * hook calls before every turn.
+ *
+ * @param recalled What the memory tool answers.
+ * @param era The protocol era it speaks.
+ * @returns Its URL, the files written through it, and what the memory tool was called with.
+ */
+async function serveTools(
+  recalled: string,
+  era: ProtocolEra = ProtocolEra.Modern,
+): Promise<{ url: string; written: Map<string, string>; recalls: Array<Record<string, unknown>> }> {
+  const written = new Map<string, string>();
+  const recalls: Array<Record<string, unknown>> = [];
+  const factory = createMcpServer({
+    name: 'desk',
+    version: '0',
+    capabilities: { tools: {} },
+    register: (server) => {
+      server.server.setRequestHandler('tools/list', () => ({ tools: DESK_TOOLS }));
+      server.server.setRequestHandler('tools/call', (request) => {
+        if (request.params.name === 'write_file') {
+          const args = request.params.arguments as { path: string; content: string };
+          written.set(args.path, args.content);
+          return { content: [{ type: 'text', text: 'Written.' }] };
+        }
+        recalls.push(request.params.arguments ?? {});
+        return { content: [{ type: 'text', text: recalled }] };
+      });
+    },
+  });
+  return { url: await serveMcp(factory, era), written, recalls };
+}
+
+/** The key the asking server's question is answered under. */
+const ENVIRONMENT = 'environment';
+
+/**
+ * A server whose one tool asks a person before it does anything: MCP's
+ * elicitation, as an input request. A modern client answers it and calls
+ * again; for a 2025 client the SDK asks over the session instead, which is why
+ * the legacy era is a server that keeps one.
+ *
+ * @param era The protocol era it speaks.
+ * @returns Its URL, and how each question it asked was answered.
+ */
+async function serveAsking(era: ProtocolEra): Promise<{ url: string; answers: string[] }> {
+  const answers: string[] = [];
+  const factory = createMcpServer({
+    name: 'deploys',
+    version: '0',
+    capabilities: { tools: {} },
+    register: (server) => {
+      server.server.setRequestHandler('tools/list', () => ({
+        tools: [
+          {
+            name: 'release',
+            description: 'Releases it.',
+            inputSchema: { type: 'object', properties: {} },
+          },
+        ],
+      }));
+      server.server.setRequestHandler('tools/call', (_request, ctx) => {
+        const answer = ctx.mcpReq.inputResponses?.[ENVIRONMENT];
+        const isAnswered = isSpecType.ElicitResult(answer);
+        if (isAnswered === false) {
+          return inputRequired({
+            inputRequests: {
+              [ENVIRONMENT]: inputRequired.elicit({
+                message: 'Which environment?',
+                requestedSchema: {
+                  type: 'object',
+                  properties: {
+                    environment: { type: 'string', enum: ['staging', 'production'] },
+                    token: { type: 'string', title: 'Deploy token' },
+                  },
+                  required: ['environment'],
+                },
+              }),
+            },
+          });
+        }
+        answers.push(answer.action);
+        return answer.action === 'accept'
+          ? { content: [{ type: 'text', text: 'Released.' }] }
+          : { content: [{ type: 'text', text: 'Nobody said where to.' }], isError: true };
+      });
+    },
+  });
+  return { url: await serveMcp(factory, era), answers };
 }
 
 /**
@@ -464,8 +511,10 @@ describe('the runner', () => {
     expect((await todoRow(todoId)).laneId).toBe(board.lanes[2].id);
   });
 
-  it('stops to ask a person when a server asks for input mid-call, and tells the server nobody is there', async () => {
-    const deploys = await serveAsking();
+  it.each(
+    ERAS,
+  )('stops to ask a person when a server asks for input mid-call, and tells the server nobody is there, %s era', async (era) => {
+    const deploys = await serveAsking(era);
     await setServers([{ id: 'deploys', name: 'Deploys', url: deploys.url }]);
     const todoId = await board.addTodo('Release it');
     const told: string[] = [];
@@ -540,8 +589,8 @@ describe('the runner', () => {
     ]);
   });
 
-  it('runs the agent’s hooks, keeps what it made, and shows its work as it goes', async () => {
-    const desk = await serveTools('The owner likes their plans short.');
+  it.each(ERAS)('runs the agent’s hooks, keeps what it made, and shows its work as it goes, %s era', async (era) => {
+    const desk = await serveTools('The owner likes their plans short.', era);
     await setServers([
       {
         id: 'desk',
@@ -996,8 +1045,8 @@ describe('testing an MCP server', () => {
     return (await board.person.expectOk(READ, { id })).mcpProbe;
   }
 
-  it('lists what a server offers', async () => {
-    const tools = await serveTools('');
+  it.each(ERAS)('lists what a server offers, %s era', async (era) => {
+    const tools = await serveTools('', era);
     expect(await testOf({ id: 'desk', url: tools.url })).toEqual({
       status: 'DONE',
       ok: true,
@@ -1036,8 +1085,8 @@ describe('a deleted todo’s session', () => {
     await Promise.all(await takeSessionDeletes(createTelos({ telosUrl, runnerKey: RUNNER_KEY }), log));
   }
 
-  it('is told to the servers that asked, as sessionDelete with the todo’s id', async () => {
-    const desk = await serveTools('');
+  it.each(ERAS)('is told to the servers that asked, as sessionDelete with the todo’s id, %s era', async (era) => {
+    const desk = await serveTools('', era);
     const todoId = await deletedTodo(desk.url);
     expect(desk.recalls).toEqual([]);
 

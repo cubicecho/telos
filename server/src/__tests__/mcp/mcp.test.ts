@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { BOTH_ERAS } from '@cubicecho/mcp-host/testing';
+import type { Client } from '@modelcontextprotocol/client';
 import * as dbSchema from '@telos/db/schema';
 import { eq } from 'drizzle-orm';
 import express from 'express';
@@ -18,8 +18,9 @@ import { CLAIM, createBoard, FINISH, runnerClient, SET_AI_MODE } from '../board.
 import { authFor, createClient, createTestDb, createUser, schemaFor, type TestDb } from '../helpers.ts';
 
 // The AI door end to end: a real HTTP server, the MCP SDK's own client, and an
-// API key in the header — the path Claude Code takes. What a key may see and
-// write is pinned here too, through the same schema the door serves.
+// API key in the header — the path Claude Code takes. Every suite runs once per
+// protocol era, since 2025-era clients are still served on the same URL. What a
+// key may see and write is pinned here too, through the same schema the door serves.
 
 const READS = [
   'projects',
@@ -66,8 +67,16 @@ const TOOLS = [...READS, ...WRITES];
 
 const SET_TOOLS = `mutation ($id: ID!, $off: [String!]!) { setApiKeyTools(id: $id, off: $off) { id toolsOff } }`;
 
+/** JSON-RPC's invalid-params code, which answers a call to a tool the server does not have. */
+const INVALID_PARAMS = -32602;
+
+/** Connects a client pinned to one protocol era. */
+type EraConnect = (typeof BOTH_ERAS)[number][1];
+
 let db: TestDb;
 let server: Server | null = null;
+/** How the suite running now connects: set per era by `eraSuite`. */
+let connectEra: EraConnect;
 let closeMcp: (() => Promise<void>) | null = null;
 const clients: Client[] = [];
 
@@ -102,19 +111,42 @@ async function serve(ai = true): Promise<URL> {
   return new URL(`http://127.0.0.1:${(server.address() as AddressInfo).port}/mcp`);
 }
 
-async function connect(url: URL, key: string): Promise<Client> {
-  const client = new Client({ name: 'telos-test', version: '0' });
-  await client.connect(new StreamableHTTPClientTransport(url, { requestInit: { headers: { 'x-api-key': key } } }));
+/**
+ * A suite run once per protocol era, each connecting its clients in that era.
+ *
+ * @param name The suite's name.
+ * @param body Its tests.
+ */
+function eraSuite(name: string, body: () => void): void {
+  describe.each(BOTH_ERAS)(`${name}, %s era`, (_era, connectIn) => {
+    beforeEach(() => {
+      connectEra = connectIn;
+    });
+    body();
+  });
+}
+
+/**
+ * Connects to the door over its real port, so the request carries what the
+ * door reads off it (headers, `req.ip`), pinned to the suite's era.
+ *
+ * @param url The door.
+ * @param headers The caller's credentials.
+ * @returns The connected client, closed after the test.
+ */
+async function connectWith(url: URL, headers: Record<string, string>): Promise<Client> {
+  const client = await connectEra({ fetch: (request: Request) => fetch(request) }, { url: url.href, headers });
   clients.push(client);
   return client;
 }
 
+async function connect(url: URL, key: string): Promise<Client> {
+  return connectWith(url, { 'x-api-key': key });
+}
+
 /** Connects to the door as a live run, by its token, as the runner hands it to a model's tools. */
 async function connectRun(url: URL, token: string): Promise<Client> {
-  const client = new Client({ name: 'telos-run', version: '0' });
-  await client.connect(new StreamableHTTPClientTransport(url, { requestInit: { headers: { 'x-run-token': token } } }));
-  clients.push(client);
-  return client;
+  return connectWith(url, { 'x-run-token': token });
 }
 
 /** Calls a tool and returns its structured result, throwing on a tool error. */
@@ -124,6 +156,14 @@ async function call(client: Client, name: string, args: Record<string, unknown> 
   const text = (result.content as Array<{ type: string; text?: string }>).map((part) => part.text ?? '').join('\n');
   if (result.isError) throw new Error(text);
   return ((result.structuredContent ?? JSON.parse(text)) as { data: unknown }).data;
+}
+
+/** A call to a tool the caller does not have: a protocol error, as for a tool that does not exist. */
+async function callMissing(client: Client, name: string, args: Record<string, unknown> = {}): Promise<void> {
+  await expect(client.callTool({ name, arguments: args })).rejects.toMatchObject({
+    code: INVALID_PARAMS,
+    message: expect.stringContaining(`Tool ${name} not found`),
+  });
 }
 
 /** A tool call that must fail; returns its message. */
@@ -191,7 +231,7 @@ async function rowOf(id: string): Promise<any> {
   return row;
 }
 
-describe('the tool surface', () => {
+eraSuite('the tool surface', () => {
   it('is the hand-written operations and nothing else', async () => {
     const b = await board();
     const client = await connect(await serve(), b.key);
@@ -232,7 +272,7 @@ describe('the tool surface', () => {
   });
 });
 
-describe('the prompts', () => {
+eraSuite('the prompts', () => {
   it('are offered beside the tools, each described, and said so on the way in', async () => {
     const b = await board();
     const client = await connect(await serve(), b.key);
@@ -280,7 +320,7 @@ describe('the prompts', () => {
   });
 });
 
-describe('submitting a request', () => {
+eraSuite('submitting a request', () => {
   it('lands at the back of the first open lane and reads back in full', async () => {
     const b = await board();
     await addTodo(b, { position: 4 });
@@ -385,7 +425,7 @@ describe('submitting a request', () => {
   });
 });
 
-describe('working the board', () => {
+eraSuite('working the board', () => {
   it('makes a project open to AI, and renames it, and nothing more', async () => {
     const b = await board();
     const client = await connect(await serve(), b.key);
@@ -521,7 +561,7 @@ describe('working the board', () => {
   });
 });
 
-describe('the board’s agents and runs', () => {
+eraSuite('the board’s agents and runs', () => {
   /** A board with an agent lane, an agent and a key, which runs only what it is asked to. */
   async function agentBoard() {
     const b = await createBoard(db, 'a@example.com');
@@ -629,13 +669,9 @@ describe('the board’s agents and runs', () => {
       'record_artifact',
     ];
     expect((await run.listTools()).tools.map((tool) => tool.name).sort()).toEqual([...defaults].sort());
-    expect(await callError(run, 'move_todo', { id: todoId, laneId: b.lanes[1].id })).toMatch(
-      /Tool move_todo not found/,
-    );
+    await callMissing(run, 'move_todo', { id: todoId, laneId: b.lanes[1].id });
     // Its pieces come back in its reply, as a split.
-    expect(await callError(run, 'create_todo', { projectId: b.projectId, title: 'Follow-up' })).toMatch(
-      /Tool create_todo not found/,
-    );
+    await callMissing(run, 'create_todo', { projectId: b.projectId, title: 'Follow-up' });
     await call(run, 'add_todo_note', { todoId, body: 'Halfway.' });
 
     // Its agent switches the rest on, all but `answer_todo` (a run asks with
@@ -645,14 +681,12 @@ describe('the board’s agents and runs', () => {
     expect((await opened.listTools()).tools.map((tool) => tool.name).sort()).toEqual(
       TOOLS.filter((name) => name !== 'answer_todo').sort(),
     );
-    expect(await callError(opened, 'answer_todo', { todoId, text: 'Yes' })).toMatch(/Tool answer_todo not found/);
+    await callMissing(opened, 'answer_todo', { todoId, text: 'Yes' });
 
     // And can switch a default one off.
     await setRunTools(b, ['add_todo_note']);
     const narrowed = await connectRun(url, token);
-    expect(await callError(narrowed, 'add_todo_note', { todoId, body: 'Again' })).toMatch(
-      /Tool add_todo_note not found/,
-    );
+    await callMissing(narrowed, 'add_todo_note', { todoId, body: 'Again' });
   });
 
   it('holds a run to its own todo’s tree and what it made, whatever its switches say', async () => {
@@ -740,7 +774,7 @@ describe('the board’s agents and runs', () => {
   });
 });
 
-describe('a key’s switches', () => {
+eraSuite('a key’s switches', () => {
   it('start all on, and are set by the key’s owner', async () => {
     const b = await board();
     const person = createClient(db, b.userId, { ai: true });
@@ -781,7 +815,7 @@ describe('a key’s switches', () => {
     const names = (await client.listTools()).tools.map((listed) => listed.name);
     expect(names).not.toContain(tool);
     expect(names).toHaveLength(TOOLS.length - 1);
-    expect(await callError(client, tool, {})).toBe(`MCP error -32602: Tool ${tool} not found`);
+    await callMissing(client, tool);
   });
 
   it('are held by the lock too, whichever door a key comes in by', async () => {
@@ -828,7 +862,7 @@ describe('a key’s switches', () => {
   });
 });
 
-describe('what a key may not do', () => {
+eraSuite('what a key may not do', () => {
   it('reaches nothing that decides how far AI goes', async () => {
     const b = await board();
     const todo = await addTodo(b);
@@ -864,7 +898,7 @@ describe('what a key may not do', () => {
   });
 });
 
-describe('what a key may not see', () => {
+eraSuite('what a key may not see', () => {
   it('finds a project closed to AI not there at all', async () => {
     const b = await board('a@example.com', { projectAi: false });
     const todo = await addTodo(b);
@@ -922,7 +956,7 @@ describe('what a key may not see', () => {
   });
 });
 
-describe('switching AI off', () => {
+eraSuite('switching AI off', () => {
   it('closes the door when the account switches it off', async () => {
     const b = await board();
     const client = await connect(await serve(), b.key);

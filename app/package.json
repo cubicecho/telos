@@ -13,11 +13,12 @@
   },
   "dependencies": {
     "@apollo/client": "^3.12.6",
-    "@cubicecho/agent-mcp-pool": "^4.0.1",
+    "@cubicecho/agent-mcp-pool": "^5.0.0",
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@expo/metro-runtime": "~56.0.15",
+    "@modelcontextprotocol/client": "^2.4.0",
     "@radix-ui/react-slot": "^1.5.0",
     "@tanstack/react-form": "^1.33.5",
     "@types/react-dom": "~19.2.0",
