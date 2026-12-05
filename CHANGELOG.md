@@ -1,3 +1,10 @@
+# [12.2.0](https://github.com/cubicecho/telos/compare/v12.1.1...v12.2.0) (2026-12-05)
+
+
+### Features
+
+* move MCP onto the SDK v2 through cubicecho's MCP libs ([8bc963c](https://github.com/cubicecho/telos/commit/8bc963cef1a3d3cdc3da9faa1701f7672ea3f36c))
+
 ## [12.1.1](https://github.com/cubicecho/telos/compare/v12.1.0...v12.1.1) (2026-12-04)
 
 
