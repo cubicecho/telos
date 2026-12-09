@@ -107,6 +107,7 @@ telos/
 ├── _agents/mvp-plan.md      # The plan this repo was built from
 ├── _agents/domain-model.md  # What telos is: concepts, actors, lifecycles, invariants, glossary
 ├── _agents/coding-standards-todos.md  # Proposed model changes and refactors (the ledger)
+├── _agents/decisions/       # Why: one record per decision taken among alternatives
 ├── vitest.config.ts
 ├── biome.json
 └── package.json
