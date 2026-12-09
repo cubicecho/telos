@@ -125,7 +125,7 @@ async function register(endpoint: string, token: string): Promise<DeviceClient |
  * @param providerId The provider it was registered beside.
  * @param client The client.
  */
-export async function saveDeviceClient(db: DB, providerId: string, client: DeviceClient): Promise<void> {
+async function saveDeviceClient(db: DB, providerId: string, client: DeviceClient): Promise<void> {
   const values = { providerId, ...client };
   await db
     .insert(dbSchema.ssoDeviceClients)

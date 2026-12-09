@@ -5,9 +5,9 @@ import { users } from './users.ts';
  * The OIDC providers people sign in with: `@better-auth/sso`'s `ssoProvider` model, with the columns
  * `@cubicecho/better-auth-oidc-pairing` adds (name, source, and the RFC 7592 registration credentials).
  * `server/src/auth/better-auth.ts` maps the model onto this table by key, so the property names are the ones
- * better-auth reads. Rows are written only by the pairing plugin and the boot migration (sso/migrate.ts), with
- * no owner. `oidc_config` holds the client secret and `registration_access_token` a credential, which is why
- * the table is not in the GraphQL schema (SERVER_TABLES).
+ * better-auth reads. Rows are written only by the pairing plugin, with no owner. `oidc_config` holds the client
+ * secret and `registration_access_token` a credential, which is why the table is not in the GraphQL schema
+ * (SERVER_TABLES).
  */
 export const ssoProviders = pgTable(
   'sso_providers',

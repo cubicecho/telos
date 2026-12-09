@@ -5,7 +5,7 @@ import express from 'express';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 
 // A stand-in for heautou (oidc-provider) on a loopback port: discovery, Dynamic Client Registration on an
-// initial access token (RFC 7591), reading, updating and deleting the client on its registration access token
+// initial access token (RFC 7591), reading and deleting the client on its registration access token
 // (RFC 7592), and a code flow with a client secret in a Basic header, PKCE and a signed id token. With
 // `offersDeviceFlow`, discovery names a device authorization endpoint and a second, public registration on
 // the same token is the device client, whose device flow is held back until `deviceFlowOn`, as heautou does.
@@ -41,9 +41,8 @@ export interface FakeProvider {
   redirectUris: string[];
   /** Each delete's `authorization` header. */
   deletions: (string | undefined)[];
-  /** What deleting and updating the client answer. */
+  /** What deleting the client answers. */
   deleteStatus: number;
-  updateStatus: number;
   /** Whether discovery offers the device flow (RFC 8628). */
   offersDeviceFlow: boolean;
   /** Whether a second registration on the setup token, the device client, is allowed. */
@@ -89,7 +88,6 @@ export async function startFakeProvider(): Promise<FakeProvider> {
     redirectUris: [],
     deletions: [],
     deleteStatus: 204,
-    updateStatus: 200,
     offersDeviceFlow: false,
     allowsDeviceClient: true,
     deviceClientExists: false,
@@ -185,16 +183,6 @@ export async function startFakeProvider(): Promise<FakeProvider> {
       res.status(401).json({ error: 'invalid_token' });
       return;
     }
-    res.json(metadata());
-  });
-  app.put(`/oidc/reg/${CLIENT_ID}`, express.json(), (req, res) => {
-    if (isManager(req.headers.authorization) === false || fake.updateStatus !== 200) {
-      res
-        .status(isManager(req.headers.authorization) ? fake.updateStatus : 401)
-        .json({ error: 'invalid_client_metadata' });
-      return;
-    }
-    fake.redirectUris = req.body.redirect_uris;
     res.json(metadata());
   });
   app.delete(`/oidc/reg/${CLIENT_ID}`, (req, res) => {
