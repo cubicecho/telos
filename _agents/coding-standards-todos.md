@@ -66,12 +66,12 @@ Nothing here is implemented until approved.
 | A9 | API change | Account GitHub connection: a server-only `github_connections` table, `setGithubToken` / `removeGithubConnection`, and `githubConnection { login }` | M13 | — | done |
 | A10 | API change | Project source: `projects.github*` columns, `lanes.githubOptionId` and `retiredAt`, `todos.githubItemId` and content columns; `githubProjects` to pick from, and `followGithubProject` to make a project from one | M12, M16 | A9 | approved |
 | A11 | API change | `github` joins the actor kinds: `ACTOR_KINDS`, the column check, and the app's actor names (the column has no check, and on the wire it is a string until A6). `TOUCHED` is unchanged until Q1 | M15 | — | done |
-| F4 | Feature | `server/src/github/client.ts`: GitHub GraphQL over the connection's token, paging a project's options and items | M12 | A9 | approved |
+| F4 | Feature | `server/src/github/client.ts`: GitHub GraphQL over the connection's token, paging a project's options and items | M12 | A9 | done |
 | F5 | Feature | `pullProject`: reconcile options to lanes (create, rename, reorder, retire) and items to todos (create, edit, move, archive, restore) as the `github` actor, writing nothing when nothing changed | M12, M15, M16, M17 | F4, A10, A11, T3 | approved |
 | F6 | Feature | `startGithubSync` beside `startPruning`: pull every source on an interval (core/defaults.ts), record the last sync and error on the source; `syncProject` pulls one now | M12 | F5 | approved |
 | F7 | Feature | Phase 1 is read-only: in a sourced project, board writes (move, file, edit title or description, archive, lane CRUD) and turning AI on are refused, saying to change it on GitHub. Phase 2 lifts this | M14 (deferred) | A10 | approved |
 | F8 | Feature | The app: a GitHub token in Settings, "Follow a GitHub project" in the new-project flow, the project header's source, last sync, error and Sync now, and cards linking to their issue | M12, M13 | A9, A10, F6, F7 | approved |
-| T3 | Test [pin] | A fake GitHub GraphQL server (like `__tests__/sso/fake-provider.ts`) and pull tests: first import, rename, reorder, retire, move, archive, nothing changed. There is no code to pin first, so the fake lands with F4 and the pull tests with F5 | Protects F5 | — | approved |
+| T3 | Test [pin] | A fake GitHub GraphQL server (like `__tests__/sso/fake-provider.ts`) and pull tests: first import, rename, reorder, retire, move, archive, nothing changed. There is no code to pin first, so the fake lands with F4 and the pull tests with F5 | Protects F5 | — | partly done: the fake (`__tests__/github/fake-github.ts`) landed with A9 and F4; the pull tests come with F5 |
 | D4 | Docs | README "Following a GitHub project" (token scopes, polling, read-only for now); AGENTS.md rules for the sync | Docs match code | F8 | approved |
 
 Status is `open`, `proposed`, `approved`, `declined` or `done`.

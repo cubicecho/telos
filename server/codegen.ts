@@ -1,13 +1,20 @@
 import type { CodegenConfig } from '@graphql-codegen/cli';
 
-// The SDL this reads is written by src/graphql/write-schema.ts, which builds the schema
-// from the Drizzle tables — so `npm run codegen` regenerates both halves and the
-// resolver types can never drift from the schema the server actually serves.
+// Two schemas, each output with its own, so neither's types leak into the other's.
+//
+// Telos's own: the SDL src/graphql/write-schema.ts writes from the Drizzle tables, so
+// `npm run codegen` regenerates both halves and the resolver types can never drift from
+// the schema the server actually serves.
+//
+// GitHub's: its public schema, vendored at src/github/schema.docs.graphql
+// (`npm run github:schema` refreshes it). The operations the sync sends are typed from
+// it, so each asks for exactly the fields it names and a query GitHub would refuse fails
+// here instead.
 const config: CodegenConfig = {
-  schema: './__generated__/schema.graphql',
   importExtension: '.ts',
   generates: {
     './__generated__/resolvers.ts': {
+      schema: './__generated__/schema.graphql',
       plugins: ['typescript', 'typescript-resolvers'],
       config: {
         inputMaybeValue: 'T | null | undefined',
@@ -58,6 +65,20 @@ const config: CodegenConfig = {
           // Allow nullable input fields to remain unspecified
           inputValue: false,
         },
+      },
+    },
+    './__generated__/github/': {
+      schema: './src/github/schema.docs.graphql',
+      documents: ['./src/github/**/*.ts'],
+      preset: 'client',
+      presetConfig: { fragmentMasking: false },
+      config: {
+        avoidOptionals: { field: true },
+        useTypeImports: true,
+        skipTypeNameForRoot: true,
+        defaultScalarType: 'unknown',
+        // As JSON carries them: GitHub's timestamps and URLs are strings.
+        scalars: { DateTime: 'string', URI: 'string', HTML: 'string', BigInt: 'string' },
       },
     },
   },
