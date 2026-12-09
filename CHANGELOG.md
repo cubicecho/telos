@@ -1,3 +1,15 @@
+# [13.0.0](https://github.com/cubicecho/telos/compare/v12.2.0...v13.0.0) (2026-12-09)
+
+
+* feat!: drop the oidc_settings table and its boot move ([73f0601](https://github.com/cubicecho/telos/commit/73f0601d667afb6b2f4f54bedf7b2b5869d9c780))
+
+
+### BREAKING CHANGES
+
+* an instance upgrading from before 12.0.0 must start a
+12.x release once first, or pair its provider again after upgrading.
+Providers set by OIDC_* are not affected.
+
 # [12.2.0](https://github.com/cubicecho/telos/compare/v12.1.1...v12.2.0) (2026-12-05)
 
 
