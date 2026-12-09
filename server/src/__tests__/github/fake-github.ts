@@ -95,8 +95,6 @@ export interface FakeGithub {
   organizations: Map<string, string[]>;
   /** How many items a page holds at most, whatever the client asks: small, to test paging. */
   pageSize: number;
-  /** How many GraphQL requests it has answered. */
-  requests: number;
   close(): Promise<void>;
 }
 
@@ -116,7 +114,6 @@ export async function startFakeGithub(): Promise<FakeGithub> {
     projects: [],
     organizations: new Map(),
     pageSize: 100,
-    requests: 0,
     close: () => new Promise((resolve, reject) => server.close((error) => (error ? reject(error) : resolve()))),
   };
 
@@ -141,7 +138,6 @@ export async function startFakeGithub(): Promise<FakeGithub> {
       res.status(401).json({ message: 'Bad credentials' });
       return;
     }
-    fake.requests += 1;
     const result = await graphql({
       schema: SLICE,
       source: req.body.query,

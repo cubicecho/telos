@@ -1,12 +1,14 @@
+import type { DB } from '@telos/db';
 import * as dbSchema from '@telos/db/schema';
 import { and, eq, inArray } from 'drizzle-orm';
 import { extendSchema, type GraphQLSchema, parse } from 'graphql';
-import type { QueryResolvers } from '../../__generated__/resolvers.ts';
+import type { MutationResolvers, QueryResolvers } from '../../__generated__/resolvers.ts';
 import { requireAuth } from '../auth/resolvers.ts';
-import { badInput, notFound } from '../core/errors.ts';
+import { badInput, conflict, notFound } from '../core/errors.ts';
 import { attachResolvers } from '../graphql/attach-resolvers.ts';
-import { describeGithubError, type GithubClient, listProjects, readBoard } from './client.ts';
+import { describeGithubError, type GithubClient, listProjects, readBoard, readItems } from './client.ts';
 import { clientFor } from './connection.ts';
+import { applySnapshot, defaultDoneOptionId } from './pull.ts';
 
 // Following a GitHub project: what a person picks from, through their GitHub connection. A person's only
 // (graphql/permissions.ts).
@@ -37,6 +39,17 @@ const FOLLOW_SDL = parse(`
   type GithubOptionChoice {
     id: String!
     name: String!
+  }
+
+  extend type Mutation {
+    """
+    Makes a project that follows a GitHub project, named as it is, and pulls it: its lanes are the options of
+    the single-select field \`fieldId\`, after a No status lane, and its todos are its items. \`doneOptionId\`'s
+    lane is the done lane; left out, the option called Done, else the last. NOT_FOUND when the caller's
+    connection cannot see the project; CONFLICT when the caller already follows it; BAD_USER_INPUT when they
+    have not connected GitHub, GitHub could not be read, or the field or option is not the project's.
+    """
+    followGithubProject(githubProjectId: String!, fieldId: String!, doneOptionId: String): Project!
   }
 
   extend type Query {
@@ -70,6 +83,7 @@ async function fromGithub<T>(read: () => Promise<T>): Promise<T> {
 export function applyGithubFollowExtension(schema: GraphQLSchema): GraphQLSchema {
   const extendedSchema = extendSchema(schema, FOLLOW_SDL);
   const queries: QueryResolvers = {};
+  const mutations: MutationResolvers = {};
 
   queries.githubProjects = async (_parent, _args, context) => {
     const userId = requireAuth(context);
@@ -93,5 +107,41 @@ export function applyGithubFollowExtension(schema: GraphQLSchema): GraphQLSchema
     return board.fields;
   };
 
-  return attachResolvers(extendedSchema, { Query: queries });
+  mutations.followGithubProject = async (_parent, args, context) => {
+    const userId = requireAuth(context);
+    const client = await clientFor(context.db, userId);
+    const [followed] = await context.db
+      .select({ id: dbSchema.projects.id })
+      .from(dbSchema.projects)
+      .where(and(eq(dbSchema.projects.userId, userId), eq(dbSchema.projects.githubProjectId, args.githubProjectId)));
+    if (followed) throw conflict('You already follow that GitHub project.');
+
+    const board = await fromGithub(() => readBoard(client, args.githubProjectId));
+    if (!board) throw notFound('GitHub project');
+    const field = board.fields.find((candidate) => candidate.id === args.fieldId);
+    if (!field) throw badInput('Pick a single-select field of that GitHub project to take lanes from.');
+    const doneOptionId = args.doneOptionId ?? defaultDoneOptionId(field);
+    if (doneOptionId !== null && !field.options.some((option) => option.id === doneOptionId)) {
+      throw badInput('The done lane has to be one of the field’s options.');
+    }
+    const items = await fromGithub(() => readItems(client, args.githubProjectId, field.name));
+
+    return context.db.transaction(async (tx: DB) => {
+      const [project] = await tx
+        .insert(dbSchema.projects)
+        .values({
+          userId,
+          name: board.title,
+          githubProjectId: board.id,
+          githubFieldId: field.id,
+          githubUrl: board.url,
+          githubSyncedAt: new Date(),
+        })
+        .returning();
+      await applySnapshot(tx, project, { board, field, items }, doneOptionId);
+      return project;
+    });
+  };
+
+  return attachResolvers(extendedSchema, { Query: queries, Mutation: mutations });
 }
