@@ -20,6 +20,7 @@ import { applyLanesExtension } from '../board/lanes-resolvers.ts';
 import { applyBoardTemplatesExtension } from '../board/templates.ts';
 import { applyChangesExtension } from '../changes/resolvers.ts';
 import { applyGithubConnectionExtension } from '../github/connection.ts';
+import { applyGithubFollowExtension } from '../github/follow.ts';
 import { applyArtifactsExtension } from '../runs/artifacts.ts';
 import { applyRunsExtension } from '../runs/resolvers.ts';
 import { applySessionDeletesExtension } from '../runs/session-deletes.ts';
@@ -107,6 +108,7 @@ export function createSchema(db: DB, options: SchemaOptions) {
   schema = applyCardMarksExtension(schema, { ai: options.ai });
   schema = applyChangesExtension(schema);
   schema = applyGithubConnectionExtension(schema);
+  schema = applyGithubFollowExtension(schema);
   if (options.ai) {
     schema = applyApiKeysExtension(schema);
     schema = applyAiSwitchesExtension(schema);

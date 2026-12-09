@@ -8,6 +8,7 @@ import { requireAuth } from '../auth/resolvers.ts';
 import { githubApiUrl } from '../core/config.ts';
 import { badInput, errorMessage } from '../core/errors.ts';
 import { attachResolvers } from '../graphql/attach-resolvers.ts';
+import { type GithubClient, githubClient } from './client.ts';
 
 // An account's GitHub connection: the classic token the projects it follows on GitHub are read
 // through. A person's only (graphql/permissions.ts). The token is checked with GitHub before it is
@@ -105,6 +106,20 @@ export async function findConnection(db: DB, userId: string): Promise<dbSchema.G
     .from(dbSchema.githubConnections)
     .where(eq(dbSchema.githubConnections.userId, userId));
   return connection;
+}
+
+/**
+ * A client for the account's GitHub connection.
+ *
+ * @param db The database.
+ * @param userId The account.
+ * @returns The client.
+ * @throws BAD_USER_INPUT when the account has not connected GitHub.
+ */
+export async function clientFor(db: DB, userId: string): Promise<GithubClient> {
+  const connection = await findConnection(db, userId);
+  if (!connection) throw badInput('Connect GitHub in Settings first.');
+  return githubClient(connection.token);
 }
 
 /** The connection as the API shows it, without its token. */

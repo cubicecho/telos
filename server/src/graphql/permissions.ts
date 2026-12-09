@@ -52,6 +52,8 @@ export const ROOT_FIELDS: Record<RootType, Partial<Record<Audience, readonly str
       'accountHandedBack',
       'instanceRunLimit',
       'githubConnection',
+      'githubProjects',
+      'githubFields',
     ],
     [Audience.PersonOrAi]: [
       'authConfig',

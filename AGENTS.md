@@ -67,7 +67,8 @@ telos/
 │       ├── sso/             # OIDC providers over the pairing plugin: resolvers (ssoSetup, pairSso, unpairSso),
 │       │                    #   device-client (afterPair/afterUnpair, deviceClientId)
 │       ├── github/          # Projects that follow GitHub: connection (an account's token, checked with GitHub),
-│       │                    #   client (GitHub's GraphQL: operations are `/* GraphQL */` strings, typed by codegen against the vendored schema, `npm run github:schema -w @telos/server`)
+│       │                    #   client (GitHub's GraphQL: operations are `/* GraphQL */` strings, typed by codegen against the vendored schema, `npm run github:schema -w @telos/server`),
+│       │                    #   follow (the GitHub projects and fields a person picks from)
 │       ├── instance/        # The instance's settings row: its AI switch, its admins, and the setup window
 │       ├── ai/              # Whether AI may act, and what it sees and writes: gate, switches,
 │       │                    #   reach, reads, setup, status, requests, answers, account-activity

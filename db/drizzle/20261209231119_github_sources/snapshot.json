@@ -1,0 +1,572 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "2b5e3391-4fd6-46f8-8224-f88cc9f9e347",
+  "prevIds": [
+    "e62f6f26-8ed5-47ca-927b-7c0db6fd1f54"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "lanes",
+        "github_option_id"
+      ],
+      "writes": [
+        "s|col|public.lanes.github_option_id",
+        "n|col|public.lanes.github_option_id",
+        "e|col|public.lanes.github_option_id"
+      ],
+      "reads": [
+        "n|tbl|public.lanes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "lanes",
+        "retired_at"
+      ],
+      "writes": [
+        "s|col|public.lanes.retired_at",
+        "n|col|public.lanes.retired_at",
+        "e|col|public.lanes.retired_at"
+      ],
+      "reads": [
+        "n|tbl|public.lanes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "projects",
+        "github_project_id"
+      ],
+      "writes": [
+        "s|col|public.projects.github_project_id",
+        "n|col|public.projects.github_project_id",
+        "e|col|public.projects.github_project_id"
+      ],
+      "reads": [
+        "n|tbl|public.projects",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "projects",
+        "github_field_id"
+      ],
+      "writes": [
+        "s|col|public.projects.github_field_id",
+        "n|col|public.projects.github_field_id",
+        "e|col|public.projects.github_field_id"
+      ],
+      "reads": [
+        "n|tbl|public.projects",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "projects",
+        "github_url"
+      ],
+      "writes": [
+        "s|col|public.projects.github_url",
+        "n|col|public.projects.github_url",
+        "e|col|public.projects.github_url"
+      ],
+      "reads": [
+        "n|tbl|public.projects",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "projects",
+        "github_synced_at"
+      ],
+      "writes": [
+        "s|col|public.projects.github_synced_at",
+        "n|col|public.projects.github_synced_at",
+        "e|col|public.projects.github_synced_at"
+      ],
+      "reads": [
+        "n|tbl|public.projects",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "projects",
+        "github_sync_error"
+      ],
+      "writes": [
+        "s|col|public.projects.github_sync_error",
+        "n|col|public.projects.github_sync_error",
+        "e|col|public.projects.github_sync_error"
+      ],
+      "reads": [
+        "n|tbl|public.projects",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "todos",
+        "github_item_id"
+      ],
+      "writes": [
+        "s|col|public.todos.github_item_id",
+        "n|col|public.todos.github_item_id",
+        "e|col|public.todos.github_item_id"
+      ],
+      "reads": [
+        "n|tbl|public.todos",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "todos",
+        "github_content_id"
+      ],
+      "writes": [
+        "s|col|public.todos.github_content_id",
+        "n|col|public.todos.github_content_id",
+        "e|col|public.todos.github_content_id"
+      ],
+      "reads": [
+        "n|tbl|public.todos",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "todos",
+        "github_content_kind"
+      ],
+      "writes": [
+        "s|col|public.todos.github_content_kind",
+        "n|col|public.todos.github_content_kind",
+        "e|col|public.todos.github_content_kind"
+      ],
+      "reads": [
+        "n|tbl|public.todos",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "todos",
+        "github_url"
+      ],
+      "writes": [
+        "s|col|public.todos.github_url",
+        "n|col|public.todos.github_url",
+        "e|col|public.todos.github_url"
+      ],
+      "reads": [
+        "n|tbl|public.todos",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "lanes",
+        "uq_lanes_project_github_option"
+      ],
+      "writes": [
+        "s|idx|public.uq_lanes_project_github_option",
+        "n|idx|public.uq_lanes_project_github_option",
+        "e|idx|public.uq_lanes_project_github_option",
+        "n|rel|public.uq_lanes_project_github_option"
+      ],
+      "reads": [
+        "n|tbl|public.lanes",
+        "n|sch|public",
+        "n|col|public.lanes.project_id",
+        "n|col|public.lanes.github_option_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "projects",
+        "uq_projects_user_github_project"
+      ],
+      "writes": [
+        "s|idx|public.uq_projects_user_github_project",
+        "n|idx|public.uq_projects_user_github_project",
+        "e|idx|public.uq_projects_user_github_project",
+        "n|rel|public.uq_projects_user_github_project"
+      ],
+      "reads": [
+        "n|tbl|public.projects",
+        "n|sch|public",
+        "n|col|public.projects.user_id",
+        "n|col|public.projects.github_project_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "todos",
+        "uq_todos_project_github_item"
+      ],
+      "writes": [
+        "s|idx|public.uq_todos_project_github_item",
+        "n|idx|public.uq_todos_project_github_item",
+        "e|idx|public.uq_todos_project_github_item",
+        "n|rel|public.uq_todos_project_github_item"
+      ],
+      "reads": [
+        "n|tbl|public.todos",
+        "n|sch|public",
+        "n|col|public.todos.project_id",
+        "n|col|public.todos.github_item_id"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "todos"
+      ],
+      "writes": [
+        "s|ck|public.todos.ck_todos_github_content_kind",
+        "n|ck|public.todos.ck_todos_github_content_kind",
+        "e|ck|public.todos.ck_todos_github_content_kind",
+        "n|con|public.todos.ck_todos_github_content_kind"
+      ],
+      "reads": [
+        "n|tbl|public.todos",
+        "n|sch|public",
+        "n|col|public.todos.github_content_kind"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "lanes",
+        "name": "github_option_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "lanes",
+        "name": "retired_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "projects",
+        "name": "github_project_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "projects",
+        "name": "github_field_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "projects",
+        "name": "github_url",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "projects",
+        "name": "github_synced_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "projects",
+        "name": "github_sync_error",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "todos",
+        "name": "github_item_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "todos",
+        "name": "github_content_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "todos",
+        "name": "github_content_kind",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "todos",
+        "name": "github_url",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "lanes",
+        "name": "uq_lanes_project_github_option",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "project_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "github_option_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "projects",
+        "name": "uq_projects_user_github_project",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "github_project_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "todos",
+        "name": "uq_todos_project_github_item",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "project_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "github_item_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "todos",
+        "name": "ck_todos_github_content_kind",
+        "value": "\"github_content_kind\" in ('draft', 'issue', 'pullRequest')",
+        "entityType": "checks"
+      }
+    }
+  ]
+}
