@@ -33,6 +33,7 @@ they go next.
 | `agent` | A run, while it is live | `/mcp` with the run token | Notes on its own todo; the todos under it and those its todo's runs made, in its own project (`run-reach.ts`). Its own todo only through its reply's outcome, which `finishRun` applies: a refine rewrites title, brief and acceptance. Never its own todo's lane, completion or dependencies directly |
 | `system` | The runner, or the server itself | `x-runner-key` | `RUNNER_MUTATIONS` only: claim, heartbeat and finish a run |
 | `anonymous` | Nobody signed in | — | Sign-in only |
+| `github` | A change pulled from a GitHub project a project follows | Never a request: the sync names it on the history events it writes | Not yet: projects that follow GitHub come in a later change. Its moves are arrivals; they do not count as touched |
 
 `apiKey` and `agent` are the **AI actors** (`isAiActor`): they see only projects with AI on
 and todos not marked hands off, and every AI switch above them must be on.
@@ -291,7 +292,8 @@ the site.
 ### Internals
 
 - **Actor:** who is making a change: a person (`user`), an API key, a run (`agent`), the
-  runner (`system`) or nobody. Owner: `Actor` in `server/src/context.ts`.
+  runner (`system`), GitHub (`github`, a change pulled from a GitHub project) or nobody.
+  Owner: `Actor` in `server/src/context.ts`; `ACTOR_KINDS` in `db/src/models/todo-notes.ts`.
 - **AI actor:** an API key or a run. Owner: `isAiActor` in `server/src/context.ts`.
 - **Ready:** a todo the runner would take now. Owner: `readyTodos` in
   `server/src/ready.ts`.

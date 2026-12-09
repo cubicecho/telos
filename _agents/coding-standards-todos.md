@@ -63,16 +63,16 @@ Nothing here is implemented until approved.
 | D1 | Docs | AGENTS.md and README.md describe the agent model | Docs match code | R1 | done |
 | D2 | Docs | AGENTS.md links the domain model's glossary instead of defining the same terms in its rules | One definition per term | — | open |
 | R4 | Refactor [readability] · low value | "Request" means four things; rename three | Glossary | A5 | open (A5 takes the AI actor's; A8 took the draft's; run request and the form's group remain) |
-| A9 | API change | Account GitHub connection: a server-only `github_connections` table, `setGithubToken` / `removeGithubConnection`, and `githubConnection { login }` | M13 | — | proposed |
-| A10 | API change | Project source: `projects.github*` columns, `lanes.githubOptionId` and `retiredAt`, `todos.githubItemId` and content columns; `githubProjects` to pick from, and `followGithubProject` to make a project from one | M12, M16 | A9 | proposed |
-| A11 | API change | `github` joins the actor kinds: `ACTOR_KINDS`, the column check, the GraphQL enum and the app's actor names. `TOUCHED` is unchanged until Q1 | M15 | — | proposed |
-| F4 | Feature | `server/src/github/client.ts`: GitHub GraphQL over the connection's token, paging a project's options and items | M12 | A9 | proposed |
-| F5 | Feature | `pullProject`: reconcile options to lanes (create, rename, reorder, retire) and items to todos (create, edit, move, archive, restore) as the `github` actor, writing nothing when nothing changed | M12, M15, M16, M17 | F4, A10, A11, T3 | proposed |
-| F6 | Feature | `startGithubSync` beside `startPruning`: pull every source on an interval (core/defaults.ts), record the last sync and error on the source; `syncProject` pulls one now | M12 | F5 | proposed |
-| F7 | Feature | Phase 1 is read-only: in a sourced project, board writes (move, file, edit title or description, archive, lane CRUD) and turning AI on are refused, saying to change it on GitHub. Phase 2 lifts this | M14 (deferred) | A10 | proposed |
-| F8 | Feature | The app: a GitHub token in Settings, "Follow a GitHub project" in the new-project flow, the project header's source, last sync, error and Sync now, and cards linking to their issue | M12, M13 | A9, A10, F6, F7 | proposed |
-| T3 | Test [pin] | A fake GitHub GraphQL server (like `__tests__/sso/fake-provider.ts`) and pull tests: first import, rename, reorder, retire, move, archive, nothing changed | Protects F5 | — | proposed |
-| D4 | Docs | README "Following a GitHub project" (token scopes, polling, read-only for now); AGENTS.md rules for the sync | Docs match code | F8 | proposed |
+| A9 | API change | Account GitHub connection: a server-only `github_connections` table, `setGithubToken` / `removeGithubConnection`, and `githubConnection { login }` | M13 | — | approved |
+| A10 | API change | Project source: `projects.github*` columns, `lanes.githubOptionId` and `retiredAt`, `todos.githubItemId` and content columns; `githubProjects` to pick from, and `followGithubProject` to make a project from one | M12, M16 | A9 | approved |
+| A11 | API change | `github` joins the actor kinds: `ACTOR_KINDS`, the column check, and the app's actor names (the column has no check, and on the wire it is a string until A6). `TOUCHED` is unchanged until Q1 | M15 | — | done |
+| F4 | Feature | `server/src/github/client.ts`: GitHub GraphQL over the connection's token, paging a project's options and items | M12 | A9 | approved |
+| F5 | Feature | `pullProject`: reconcile options to lanes (create, rename, reorder, retire) and items to todos (create, edit, move, archive, restore) as the `github` actor, writing nothing when nothing changed | M12, M15, M16, M17 | F4, A10, A11, T3 | approved |
+| F6 | Feature | `startGithubSync` beside `startPruning`: pull every source on an interval (core/defaults.ts), record the last sync and error on the source; `syncProject` pulls one now | M12 | F5 | approved |
+| F7 | Feature | Phase 1 is read-only: in a sourced project, board writes (move, file, edit title or description, archive, lane CRUD) and turning AI on are refused, saying to change it on GitHub. Phase 2 lifts this | M14 (deferred) | A10 | approved |
+| F8 | Feature | The app: a GitHub token in Settings, "Follow a GitHub project" in the new-project flow, the project header's source, last sync, error and Sync now, and cards linking to their issue | M12, M13 | A9, A10, F6, F7 | approved |
+| T3 | Test [pin] | A fake GitHub GraphQL server (like `__tests__/sso/fake-provider.ts`) and pull tests: first import, rename, reorder, retire, move, archive, nothing changed. There is no code to pin first, so the fake lands with F4 and the pull tests with F5 | Protects F5 | — | approved |
+| D4 | Docs | README "Following a GitHub project" (token scopes, polling, read-only for now); AGENTS.md rules for the sync | Docs match code | F8 | approved |
 
 Status is `open`, `proposed`, `approved`, `declined` or `done`.
 
@@ -233,6 +233,12 @@ sync job; 3, sub-issues, blockers and comments; 4, webhooks for organization pro
 Decided: organization and user projects; write-back; draft issues allowed; the field is
 picked, Status by default; a token first, a GitHub App with webhooks later; the sync job
 runs in the server; a failed push is restored by the next pull, with a note.
+Phase 1 answers: items with no value on the field go to a **No status** lane that no
+option backs, first, as GitHub shows them (Q4); the client is `@octokit/graphql`, with
+operations typed by graphql-codegen from GitHub's schema, so each query fetches only the
+fields it names (Q5); the connection is a classic token with the `project` scope (read and
+write), plus `repo` for items from private repositories, which GitHub hides from a token
+without access to them (Q6).
 Open: **Q1**, whether a GitHub move counts as touched (suggested: only when GitHub says a
 person, not a bot, made it). M11's job, once built, retires touched: a GitHub move would then
 start a job like any arrival, and Q1 becomes whether a bot's move may.
