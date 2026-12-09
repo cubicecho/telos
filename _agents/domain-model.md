@@ -126,6 +126,7 @@ not the AI switches, a blocker or the WIP limit.
 | A todo with a lane is complete if and only if the lane is the done lane | `server/src/lanes.ts`, `assertCompletionMatchesLane`; a pull, `pullItems` |
 | After a pull, a project that follows GitHub has a lane per option of its field (after No status) and a todo per item, each where GitHub has it | `applySnapshot` in `server/src/github/pull.ts` |
 | What ties a row to GitHub is written by a pull only | `SYNC_COLUMNS` in `write-guards.ts` |
+| For now, only a pull changes the board of a project that follows GitHub (its todos' title, description, lane, completion, archive, parent and place, and its lanes' names, order and done lane), and its AI stays off | the `todos_follow_github`, `lanes_follow_github` and `projects_follow_github` triggers (follow_github_read_only migration); `readableRefusal` answers them as BAD_USER_INPUT |
 | At most one done lane per project; every project has a lane | `uq_lanes_project_done`; `seedMissingLanes`, last-lane delete refused |
 | An umbrella is completed only by its pieces, while it has open ones | `todos_settle_umbrella`; `assertNotBlocked`, `assertNoBlockedCompletions` |
 | A blocked todo is never completed or archived on success | `assertNotBlocked`, `assertNoBlockedCompletions`; `moveOn`, `archiveOn` in `runs.ts` |
@@ -173,7 +174,9 @@ the site.
   draft issues) are its todos, with their titles and bodies. One option is the done lane. Each
   **pull** makes telos match GitHub, as GitHub, and changes nothing that already matches. Every
   followed project is pulled every few minutes, or now with Sync now; a pull that cannot read
-  GitHub says why on the project.
+  GitHub says why on the project. For now its board changes only on GitHub, and agents may not
+  work it; what is telos's own (acceptance, due dates, labels, notes, a lane's agent and limits)
+  a person still changes here.
   Owner: `projects.githubProjectId`, `followGithubProject`, `pullProject`, `startGithubSync`
   and `syncProject` in `server/src/github/`; `GITHUB_DEFAULTS.syncEveryMinutes`.
 - **Lane:** a column in a project. A lane can have an agent that works the todos in it,
