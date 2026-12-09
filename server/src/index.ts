@@ -22,7 +22,6 @@ import { createApp } from './http/app.ts';
 import { stopOnSignals } from './http/shutdown.ts';
 import { hasUsers } from './instance/settings.ts';
 import { startPruning } from './runs/retention.ts';
-import { movePairing, PairingMove } from './sso/migrate.ts';
 
 export type { Context } from './core/context.ts';
 
@@ -51,21 +50,6 @@ try {
     process.exit(1);
   }
   throw error;
-}
-
-// After migrate, and before the auth instance: a pairing kept the old way moves to the
-// providers table, device client and all, so the pairing plugin trusts it from the first request.
-const pairing = await movePairing(db);
-if (pairing.move === PairingMove.Moved) {
-  console.log(`[sso] moved the paired OIDC provider to the providers table as "${pairing.providerId}"`);
-} else if (pairing.move === PairingMove.Dropped) {
-  console.warn(
-    `[sso] the paired OIDC provider could not be moved, so it is unpaired: ${pairing.reason} Pair it again.`,
-  );
-} else if (pairing.move === PairingMove.Deferred) {
-  console.warn(
-    `[sso] the paired OIDC provider could not be moved yet (${pairing.reason}); trying again at the next start.`,
-  );
 }
 
 // Only this instance passes the environment's provider: null removes one an earlier boot wrote.

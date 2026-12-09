@@ -192,9 +192,16 @@ provider vouches for, or a new one if there is none, named from the provider's
 **Upgrading from a release before the pairing plugin:** an `OIDC_ISSUER`
 provider's redirect URI moved from `<SERVER_URL>/api/auth/callback/oidc` to
 `<SERVER_URL>/api/auth/sso/callback/oidc`, so register the new one at the
-provider, and a client secret is now required. A provider paired from the app
-moves by itself at the first start: Telos moves its client to the new callback
-at the provider, device client and accounts included.
+provider, and a client secret is now required.
+
+**Upgrading from a release before 12.0.0:** start a 12.x release once first.
+12.x moves a provider paired from the app (its client at the provider, its
+device client and its accounts) to where the pairing plugin keeps providers,
+and 13.0.0 drops the old table without moving anything. An instance that
+upgrades straight to 13.0.0 or later, or whose provider could not be reached
+when 12.x last started, loses that pairing: sign in another way (an email link,
+`SECURE_LOCAL_NET`, or an `OIDC_ISSUER` provider) and pair the provider again.
+A provider set by `OIDC_*` is not affected.
 
 ### Apps that sign in without a browser (Home Assistant)
 

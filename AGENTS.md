@@ -65,7 +65,7 @@ telos/
 │       │                    #   sql-filter (the ability's row rules as SQL), endpoints, throttle, rate-limit, email, api-keys,
 │       │                    #   provider-tokens (OIDC access tokens as bearers), credential-expiry
 │       ├── sso/             # OIDC providers over the pairing plugin: resolvers (ssoSetup, pairSso, unpairSso),
-│       │                    #   device-client (afterPair/afterUnpair, deviceClientId), migrate (the boot move from oidc_settings)
+│       │                    #   device-client (afterPair/afterUnpair, deviceClientId)
 │       ├── instance/        # The instance's settings row: its AI switch, its admins, and the setup window
 │       ├── ai/              # Whether AI may act, and what it sees and writes: gate, switches,
 │       │                    #   reach, reads, setup, status, requests, answers, account-activity
@@ -289,15 +289,11 @@ sign-in. Rules that are easy to break:
   earlier boot wrote. Every other instance (`auth/endpoints.ts`'s describing
   one, tests) leaves it out, or it would delete the real one's row; tests on one
   database all pass the same.
-- **Boot:** `startedAt` is captured first in `index.ts`; then migrate,
-  `movePairing` (`sso/migrate.ts`: the old `oidc_settings` pairing moves to the
-  new callback at the provider by RFC 7592 under `SERVER_URL`, with its device
-  client and, with no `OIDC_ISSUER`, its `accounts` rows renamed from `oidc` to
-  the new id; a provider that refuses drops it, one that cannot be reached keeps
-  it for the next start), then `createAuth`, then
-  `await auth.api.listOidcProviders({ headers: new Headers() })` so a bad table
-  stops the boot. `oidc_settings` is read only by that move, and goes in a later
-  release.
+- **Boot:** `startedAt` is captured first in `index.ts`; then migrate, then
+  `createAuth`, then `await auth.api.listOidcProviders({ headers: new Headers() })`
+  so a bad table stops the boot. There is no move from the old `oidc_settings`
+  table any more: 12.x moved it and 13.0.0 dropped the table, so an instance
+  that skipped 12.x pairs again.
 - **Routes:** sign-in starts at `/api/auth/oidc-pairing/sign-in/<id>` and comes
   back to `/api/auth/sso/callback/<id>`, both on `SERVER_URL` (better-auth's
   fixed `baseURL`). `signedInURL` and `errorURL` are absolute app URLs

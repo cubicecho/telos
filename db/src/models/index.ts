@@ -9,7 +9,6 @@ export * from './instance-settings.ts';
 export * from './labels.ts';
 export * from './lanes.ts';
 export * from './mcp-servers.ts';
-export * from './oidc-settings.ts';
 export * from './project-labels.ts';
 export * from './projects.ts';
 export * from './prompts.ts';
