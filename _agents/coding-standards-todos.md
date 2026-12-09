@@ -1,7 +1,7 @@
 # Coding standards ledger
 
 Findings from the `coding-standards` skill's refactor workflow. What the system is lives in
-`.agents/domain-model.md`; this file holds what should change. IDs are stable — don't renumber when items are removed.
+`_agents/domain-model.md`; this file holds what should change. IDs are stable — don't renumber when items are removed.
 `(unverified)` marks items inferred from docs or naming rather than confirmed in code.
 Nothing here is implemented until approved.
 
@@ -62,7 +62,7 @@ Status is `open`, `proposed`, `approved`, `declined` or `done`.
 ## Model changes
 
 The domain model describes the code as it is, so a change waits here until the commit
-that makes it true writes it into `.agents/domain-model.md`.
+that makes it true writes it into `_agents/domain-model.md`.
 
 ### M1 — Merge: one outcome rule for every run
 

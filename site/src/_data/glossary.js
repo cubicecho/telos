@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 
 import { parseGlossary } from '../../lib/glossary.js';
 
-const model = new URL('../../../.agents/domain-model.md', import.meta.url);
+const model = new URL('../../../_agents/domain-model.md', import.meta.url);
 
 export default function () {
   return parseGlossary(readFileSync(model, 'utf8'));

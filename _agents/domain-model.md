@@ -2,7 +2,7 @@
 
 What telos is made of: its concepts, who may change them, and what always holds. This file
 describes the code **as it is on this branch**. Proposed changes are `M` items in
-`.agents/coding-standards-todos.md` and in the pull request that makes them; the commit
+`_agents/coding-standards-todos.md` and in the pull request that makes them; the commit
 that makes one true writes it in here. The one exception is an approved rename: the
 glossary uses the new word at once, and says what the code still calls it. Use these terms
 in code, tests, docs and reviews. AGENTS.md says how each rule is built; this file says

@@ -5,7 +5,7 @@ import { parseGlossary } from '../../site/lib/glossary.js';
 
 // The site's glossary page is built from the domain model, so a change to the
 // model's format fails here rather than publishing a thin or broken page.
-const model = readFileSync(new URL('../../.agents/domain-model.md', import.meta.url), 'utf8');
+const model = readFileSync(new URL('../../_agents/domain-model.md', import.meta.url), 'utf8');
 
 describe('the glossary the site publishes', () => {
   const groups = parseGlossary(model);

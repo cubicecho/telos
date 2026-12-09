@@ -104,9 +104,9 @@ telos/
 ├── scripts/
 │   ├── admin.ts             # `npm run admin -- --user <email>`: make an account an admin
 │   └── __tests__/
-├── .agents/mvp-plan.md      # The plan this repo was built from
-├── .agents/domain-model.md  # What telos is: concepts, actors, lifecycles, invariants, glossary
-├── .agents/coding-standards-todos.md  # Proposed model changes and refactors (the ledger)
+├── _agents/mvp-plan.md      # The plan this repo was built from
+├── _agents/domain-model.md  # What telos is: concepts, actors, lifecycles, invariants, glossary
+├── _agents/coding-standards-todos.md  # Proposed model changes and refactors (the ledger)
 ├── vitest.config.ts
 ├── biome.json
 └── package.json

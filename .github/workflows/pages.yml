@@ -14,7 +14,7 @@ on:
     paths:
       - "site/**"
       # The glossary page is built from the domain model.
-      - ".agents/domain-model.md"
+      - "_agents/domain-model.md"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
