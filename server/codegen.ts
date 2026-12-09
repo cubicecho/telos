@@ -7,9 +7,9 @@ import type { CodegenConfig } from '@graphql-codegen/cli';
 // the schema the server actually serves.
 //
 // GitHub's: its public schema, vendored at src/github/schema.docs.graphql
-// (`npm run github:schema` refreshes it). The operations the sync sends are typed from
-// it, so each asks for exactly the fields it names and a query GitHub would refuse fails
-// here instead.
+// (`npm run github:schema` refreshes it). The operations the sync sends are checked and
+// typed against it, so each asks for exactly the fields it names and a query GitHub
+// would refuse fails here instead.
 const config: CodegenConfig = {
   importExtension: '.ts',
   generates: {
@@ -67,12 +67,17 @@ const config: CodegenConfig = {
         },
       },
     },
-    './__generated__/github/': {
+    // Types only, imported as types: the operations themselves are plain strings in
+    // src/github/client.ts, so nothing generated is loaded at runtime (the image ships
+    // src/ alone, and codegen's first step loads the server). Only the types those
+    // operations use are written, not the whole of GitHub's schema.
+    './__generated__/github.ts': {
       schema: './src/github/schema.docs.graphql',
       documents: ['./src/github/**/*.ts'],
-      preset: 'client',
-      presetConfig: { fragmentMasking: false },
+      plugins: ['typescript', 'typescript-operations'],
       config: {
+        onlyOperationTypes: true,
+        enumsAsTypes: true,
         avoidOptionals: { field: true },
         useTypeImports: true,
         skipTypeNameForRoot: true,

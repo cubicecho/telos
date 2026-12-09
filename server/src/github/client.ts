@@ -1,14 +1,20 @@
-import type { TypedDocumentNode } from '@graphql-typed-document-node/core';
 import { graphql as octokitGraphql } from '@octokit/graphql';
-import { print } from 'graphql';
-import { graphql } from '../../__generated__/github/index.ts';
+import type {
+  PickableProjectsQuery,
+  PickableProjectsQueryVariables,
+  ProjectBoardQuery,
+  ProjectBoardQueryVariables,
+  ProjectItemsQuery,
+  ProjectItemsQueryVariables,
+} from '../../__generated__/github.ts';
 import { githubApiUrl } from '../core/config.ts';
 import { errorMessage } from '../core/errors.ts';
 
 // GitHub's GraphQL API, as the sync reads it: the projects a token can pick from, a project's
-// single-select fields, and its items. Every operation is typed by codegen from GitHub's schema
-// (src/github/schema.docs.graphql), and asks only for the fields it names. What leaves this module
-// is plain data, so nothing else depends on GitHub's types.
+// single-select fields, and its items. Each operation is a `/* GraphQL */` string that codegen checks
+// against GitHub's schema (src/github/schema.docs.graphql) and writes the result and variable types of
+// (__generated__/github.ts, named after the operation); a call names those types. Each asks only for
+// the fields it names. What leaves this module is plain data, so nothing else depends on GitHub's types.
 
 /** A GitHub project someone can choose to follow. */
 export interface ProjectSummary {
@@ -60,10 +66,8 @@ export interface Item {
 
 /** How the sync reaches GitHub: one token's view of it. */
 export interface GithubClient {
-  ask<Result, Variables extends Record<string, unknown>>(
-    document: TypedDocumentNode<Result, Variables>,
-    variables: Variables,
-  ): Promise<Result>;
+  /** Sends an operation; `Result` and `Variables` are the types codegen wrote for it. */
+  ask<Result, Variables extends Record<string, unknown>>(operation: string, variables: Variables): Promise<Result>;
 }
 
 /**
@@ -75,7 +79,7 @@ export interface GithubClient {
 export function githubClient(token: string): GithubClient {
   const send = octokitGraphql.defaults({ baseUrl: githubApiUrl(), headers: { authorization: `token ${token}` } });
   return {
-    ask: (document, variables) => send(print(document), variables),
+    ask: (operation, variables) => send(operation, variables),
   };
 }
 
@@ -96,7 +100,7 @@ export function describeGithubError(error: unknown): string {
 /** How many of a connection GitHub hands back at once, its most. */
 const PAGE = 100;
 
-const PickableProjects = graphql(`
+const PickableProjects = /* GraphQL */ `
   query PickableProjects($first: Int!) {
     viewer {
       login
@@ -125,7 +129,7 @@ const PickableProjects = graphql(`
       }
     }
   }
-`);
+`;
 
 /**
  * The projects a token can pick from: its owner's, then each of their organizations'. The first page of
@@ -135,7 +139,9 @@ const PickableProjects = graphql(`
  * @returns The projects.
  */
 export async function listProjects(client: GithubClient): Promise<ProjectSummary[]> {
-  const { viewer } = await client.ask(PickableProjects, { first: PAGE });
+  const { viewer } = await client.ask<PickableProjectsQuery, PickableProjectsQueryVariables>(PickableProjects, {
+    first: PAGE,
+  });
   const owned = [{ login: viewer.login, projects: viewer.projectsV2.nodes }];
   for (const organization of viewer.organizations.nodes ?? []) {
     if (organization) owned.push({ login: organization.login, projects: organization.projectsV2.nodes });
@@ -146,7 +152,7 @@ export async function listProjects(client: GithubClient): Promise<ProjectSummary
   return projects.sort((a, b) => Number(a.closed) - Number(b.closed));
 }
 
-const ProjectBoard = graphql(`
+const ProjectBoard = /* GraphQL */ `
   query ProjectBoard($id: ID!) {
     node(id: $id) {
       ... on ProjectV2 {
@@ -169,7 +175,7 @@ const ProjectBoard = graphql(`
       }
     }
   }
-`);
+`;
 
 /**
  * A project and its single-select fields.
@@ -179,7 +185,7 @@ const ProjectBoard = graphql(`
  * @returns The board, or null when the token cannot see a project by that id.
  */
 export async function readBoard(client: GithubClient, projectId: string): Promise<Board | null> {
-  const { node } = await client.ask(ProjectBoard, { id: projectId });
+  const { node } = await client.ask<ProjectBoardQuery, ProjectBoardQueryVariables>(ProjectBoard, { id: projectId });
   if (!node || !('fields' in node)) return null;
   const fields = (node.fields.nodes ?? []).flatMap((field) =>
     field && 'options' in field ? [{ id: field.id, name: field.name, options: field.options }] : [],
@@ -187,7 +193,7 @@ export async function readBoard(client: GithubClient, projectId: string): Promis
   return { id: node.id, title: node.title, url: node.url, closed: node.closed, fields };
 }
 
-const ProjectItems = graphql(`
+const ProjectItems = /* GraphQL */ `
   query ProjectItems($id: ID!, $field: String!, $first: Int!, $after: String) {
     node(id: $id) {
       ... on ProjectV2 {
@@ -229,7 +235,7 @@ const ProjectItems = graphql(`
       }
     }
   }
-`);
+`;
 
 /** An item's content kind, by its GraphQL type. */
 const KINDS: Record<string, ContentKind> = { DraftIssue: 'draft', Issue: 'issue', PullRequest: 'pullRequest' };
@@ -269,7 +275,12 @@ async function readItemsPage(
   fieldName: string,
   after: string | null,
 ): Promise<{ items: Item[]; next: string | null }> {
-  const { node } = await client.ask(ProjectItems, { id: projectId, field: fieldName, first: PAGE, after });
+  const { node } = await client.ask<ProjectItemsQuery, ProjectItemsQueryVariables>(ProjectItems, {
+    id: projectId,
+    field: fieldName,
+    first: PAGE,
+    after,
+  });
   if (!node || !('items' in node)) return { items: [], next: null };
   const items = (node.items.nodes ?? []).flatMap((item): Item[] => {
     const content = item?.content;

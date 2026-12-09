@@ -3,9 +3,7 @@
   "compilerOptions": {
     "allowImportingTsExtensions": true,
     "noEmit": true,
-    "types": ["node"],
-    // The editor's check of graphql() documents: the server's are GitHub's (src/github/client.ts).
-    "plugins": [{ "name": "@0no-co/graphqlsp", "schema": "./src/github/schema.docs.graphql" }]
+    "types": ["node"]
   },
   "include": ["src/**/*.ts", "codegen.ts"],
   "exclude": ["node_modules", "__generated__"]
