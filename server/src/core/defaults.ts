@@ -84,3 +84,13 @@ export const HTTP_DEFAULTS: Readonly<HttpSettings> = Object.freeze({
   drainSeconds: 5,
   shutdownDeadlineSeconds: 8,
 });
+
+/** Projects that follow GitHub (server/src/github/). */
+export interface GithubSettings {
+  /** How often every followed project is pulled. Each pull reads the whole board, so not too often. */
+  syncEveryMinutes: number;
+}
+
+export const GITHUB_DEFAULTS: Readonly<GithubSettings> = Object.freeze({
+  syncEveryMinutes: 5,
+});

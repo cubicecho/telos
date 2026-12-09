@@ -5,10 +5,11 @@ import { extendSchema, type GraphQLSchema, parse } from 'graphql';
 import type { MutationResolvers, QueryResolvers } from '../../__generated__/resolvers.ts';
 import { requireAuth } from '../auth/resolvers.ts';
 import { badInput, conflict, notFound } from '../core/errors.ts';
+import { loadOwnedProject } from '../core/owned.ts';
 import { attachResolvers } from '../graphql/attach-resolvers.ts';
 import { describeGithubError, type GithubClient, listProjects, readBoard, readItems } from './client.ts';
 import { clientFor } from './connection.ts';
-import { applySnapshot, defaultDoneOptionId } from './pull.ts';
+import { applySnapshot, defaultDoneOptionId, pullProject } from './pull.ts';
 
 // Following a GitHub project: what a person picks from, through their GitHub connection. A person's only
 // (graphql/permissions.ts).
@@ -50,6 +51,12 @@ const FOLLOW_SDL = parse(`
     have not connected GitHub, GitHub could not be read, or the field or option is not the project's.
     """
     followGithubProject(githubProjectId: String!, fieldId: String!, doneOptionId: String): Project!
+    """
+    Pulls a project that follows a GitHub project now, rather than at the next sync. A pull that could not
+    read GitHub is not an error here: the project's githubSyncError says why. BAD_USER_INPUT for a project
+    that follows none; NOT_FOUND for one that is not the caller's.
+    """
+    syncProject(id: UUID!): Project!
   }
 
   extend type Query {
@@ -141,6 +148,13 @@ export function applyGithubFollowExtension(schema: GraphQLSchema): GraphQLSchema
       await applySnapshot(tx, project, { board, field, items }, doneOptionId);
       return project;
     });
+  };
+
+  mutations.syncProject = async (_parent, args, context) => {
+    const project = await loadOwnedProject(context, args.id);
+    if (!project.githubProjectId) throw badInput('This project does not follow a GitHub project.');
+    await pullProject(context.db, project.id);
+    return loadOwnedProject(context, project.id);
   };
 
   return attachResolvers(extendedSchema, { Query: queries, Mutation: mutations });

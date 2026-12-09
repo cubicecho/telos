@@ -82,6 +82,7 @@ export const ROOT_FIELDS: Record<RootType, Partial<Record<Audience, readonly str
       'unpairSso',
       'setGithubToken',
       'followGithubProject',
+      'syncProject',
       'removeGithubConnection',
       'createApiKey',
       'deleteApiKey',

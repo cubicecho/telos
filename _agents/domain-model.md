@@ -171,9 +171,11 @@ the site.
   options of one single-select field (Status, unless you pick another) are its lanes, after a
   **No status** lane for items with none, and the project's items (issues, pull requests and
   draft issues) are its todos, with their titles and bodies. One option is the done lane. Each
-  **pull** makes telos match GitHub, as GitHub, and changes nothing that already matches.
-  Owner: `projects.githubProjectId`, `followGithubProject`, `pullProject` in
-  `server/src/github/`.
+  **pull** makes telos match GitHub, as GitHub, and changes nothing that already matches. Every
+  followed project is pulled every few minutes, or now with Sync now; a pull that cannot read
+  GitHub says why on the project.
+  Owner: `projects.githubProjectId`, `followGithubProject`, `pullProject`, `startGithubSync`
+  and `syncProject` in `server/src/github/`; `GITHUB_DEFAULTS.syncEveryMinutes`.
 - **Lane:** a column in a project. A lane can have an agent that works the todos in it,
   routes that say where they go next, a WIP limit and max attempts.
   Owner: `server/src/lanes.ts`.
