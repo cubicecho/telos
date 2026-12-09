@@ -4,7 +4,7 @@ import { pgTable, text, timestamp } from 'drizzle-orm/pg-core';
  * The public client a pairing registered beside a paired provider's own, with the same setup token, for
  * device apps (Home Assistant) to run the device flow with (RFC 8628): one row per provider, or none when
  * the provider offered no device flow or would not register one. Written by the pairing plugin's
- * `afterPair` and the boot migration, deleted by its `afterUnpair` (server/src/sso/device-client.ts).
+ * `afterPair`, deleted by its `afterUnpair` (server/src/sso/device-client.ts).
  *
  * Keyed by the provider's id rather than referencing `sso_providers`: the plugin deletes the provider row
  * before `afterUnpair` runs, and a cascade would take the registration credentials with it before the client
