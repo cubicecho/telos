@@ -157,6 +157,10 @@ the site.
   is told first whichever project it works in (a person edits them in Settings, and
   Reset goes back to the built-in default).
   Owner: `users`, `db/src/prompt-seeds.ts`.
+- **GitHub connection:** the GitHub account an account reads its GitHub projects through: a
+  classic token with the project scope, checked with GitHub when it is saved and never shown
+  again. Without the repo scope, items from private repositories are hidden from it.
+  Owner: `github_connections`, `server/src/github/connection.ts`.
 - **Project:** a set of lanes and the todos in them. It has its own AI mode (off, auto, one lane or follow),
   a description every agent working in it is given, a prompt (standing instructions to
   those agents, a person's only), and a new-todo lane.

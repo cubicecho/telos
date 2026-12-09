@@ -66,6 +66,7 @@ telos/
 │       │                    #   provider-tokens (OIDC access tokens as bearers), credential-expiry
 │       ├── sso/             # OIDC providers over the pairing plugin: resolvers (ssoSetup, pairSso, unpairSso),
 │       │                    #   device-client (afterPair/afterUnpair, deviceClientId)
+│       ├── github/          # Projects that follow GitHub: connection (an account's token, checked with GitHub)
 │       ├── instance/        # The instance's settings row: its AI switch, its admins, and the setup window
 │       ├── ai/              # Whether AI may act, and what it sees and writes: gate, switches,
 │       │                    #   reach, reads, setup, status, requests, answers, account-activity

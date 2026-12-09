@@ -26,6 +26,7 @@ export const instanceSettings = pgTable(
 /** The drizzle-graphql keys of tables only the server touches, which the schema excludes. */
 export const SERVER_TABLES = [
   'instanceSettings',
+  'githubConnections',
   'ssoProviders',
   'ssoDeviceClients',
   'todoSessions',

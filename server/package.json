@@ -22,6 +22,8 @@
     "@cubicecho/mcp-host": "^1.0.0",
     "@modelcontextprotocol/node": "^2.1.2",
     "@modelcontextprotocol/server": "^2.4.0",
+    "@octokit/graphql": "^9.0.6",
+    "@octokit/request": "^10.0.19",
     "@telos/db": "*",
     "@telos/runner": "*",
     "@vantreeseba/drizzle-graphql": "^19.0.0",

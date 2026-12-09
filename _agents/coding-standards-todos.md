@@ -63,7 +63,7 @@ Nothing here is implemented until approved.
 | D1 | Docs | AGENTS.md and README.md describe the agent model | Docs match code | R1 | done |
 | D2 | Docs | AGENTS.md links the domain model's glossary instead of defining the same terms in its rules | One definition per term | — | open |
 | R4 | Refactor [readability] · low value | "Request" means four things; rename three | Glossary | A5 | open (A5 takes the AI actor's; A8 took the draft's; run request and the form's group remain) |
-| A9 | API change | Account GitHub connection: a server-only `github_connections` table, `setGithubToken` / `removeGithubConnection`, and `githubConnection { login }` | M13 | — | approved |
+| A9 | API change | Account GitHub connection: a server-only `github_connections` table, `setGithubToken` / `removeGithubConnection`, and `githubConnection { login }` | M13 | — | done |
 | A10 | API change | Project source: `projects.github*` columns, `lanes.githubOptionId` and `retiredAt`, `todos.githubItemId` and content columns; `githubProjects` to pick from, and `followGithubProject` to make a project from one | M12, M16 | A9 | approved |
 | A11 | API change | `github` joins the actor kinds: `ACTOR_KINDS`, the column check, and the app's actor names (the column has no check, and on the wire it is a string until A6). `TOUCHED` is unchanged until Q1 | M15 | — | done |
 | F4 | Feature | `server/src/github/client.ts`: GitHub GraphQL over the connection's token, paging a project's options and items | M12 | A9 | approved |

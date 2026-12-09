@@ -51,6 +51,7 @@ export const ROOT_FIELDS: Record<RootType, Partial<Record<Audience, readonly str
       'accountSpend',
       'accountHandedBack',
       'instanceRunLimit',
+      'githubConnection',
     ],
     [Audience.PersonOrAi]: [
       'authConfig',
@@ -77,6 +78,8 @@ export const ROOT_FIELDS: Record<RootType, Partial<Record<Audience, readonly str
       'revokeOtherSessions',
       'pairSso',
       'unpairSso',
+      'setGithubToken',
+      'removeGithubConnection',
       'createApiKey',
       'deleteApiKey',
       'setApiKeyTools',
