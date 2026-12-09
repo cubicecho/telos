@@ -56,6 +56,20 @@ export const TodoFieldsFragment = graphql(`
     lane {
       ...LaneFields
     }
+    githubItemId
+    githubUrl
+  }
+`);
+
+// Where a project that follows GitHub takes its board from, and how its last pull went. All null for
+// a project of telos's own. syncProject answers with these, so Sync now updates the header in place.
+export const ProjectGithubFieldsFragment = graphql(`
+  fragment ProjectGithubFields on Project {
+    id
+    githubProjectId
+    githubUrl
+    githubSyncedAt
+    githubSyncError
   }
 `);
 
@@ -106,6 +120,7 @@ export const ProjectDocument = graphql(`
       aiEnabled
       runMode
       newTodoLaneId
+      ...ProjectGithubFields
       ...ProjectLabelFields
     }
   }
@@ -140,7 +155,7 @@ export const TodoLinkDocument = graphql(`
 export const ProjectLanesDocument = graphql(`
   query ProjectLanes($projectId: UUID!) {
     lanes(
-      where: { projectId: { eq: $projectId } }
+      where: { projectId: { eq: $projectId }, retiredAt: { isNull: true } }
       orderBy: { position: { direction: asc, priority: 2 }, createdAt: { direction: asc, priority: 1 } }
     ) {
       ...LaneFields
@@ -1557,6 +1572,88 @@ export const BoardChangedDocument = graphql(`
     boardChanged(projectId: $projectId) {
       projectId
       table
+    }
+  }
+`);
+
+// Following a GitHub project: the person's token (Settings), what it can see, and the follow itself
+// (server/src/github/). Its board is GitHub's: telos pulls it every few minutes, or on Sync now.
+
+export const GithubConnectionFieldsFragment = graphql(`
+  fragment GithubConnectionFields on GithubConnection {
+    login
+    scopes
+    seesPrivateRepos
+    connectedAt
+  }
+`);
+
+export const GithubConnectionDocument = graphql(`
+  query GithubConnection {
+    githubConnection {
+      ...GithubConnectionFields
+    }
+  }
+`);
+
+export const SetGithubTokenDocument = graphql(`
+  mutation SetGithubToken($token: String!) {
+    setGithubToken(token: $token) {
+      ...GithubConnectionFields
+    }
+  }
+`);
+
+export const RemoveGithubConnectionDocument = graphql(`
+  mutation RemoveGithubConnection {
+    removeGithubConnection
+  }
+`);
+
+export const GithubProjectsDocument = graphql(`
+  query GithubProjects {
+    githubProjects {
+      id
+      title
+      number
+      url
+      owner
+      closed
+      followedBy
+    }
+  }
+`);
+
+export const GithubFieldsDocument = graphql(`
+  query GithubFields($githubProjectId: String!) {
+    githubFields(githubProjectId: $githubProjectId) {
+      id
+      name
+      options {
+        id
+        name
+      }
+    }
+  }
+`);
+
+export const FollowGithubProjectDocument = graphql(`
+  mutation FollowGithubProject($githubProjectId: String!, $fieldId: String!, $doneOptionId: String) {
+    followGithubProject(githubProjectId: $githubProjectId, fieldId: $fieldId, doneOptionId: $doneOptionId) {
+      id
+      name
+      todoCount
+      openTodoCount
+    }
+  }
+`);
+
+export const SyncProjectDocument = graphql(`
+  mutation SyncProject($id: UUID!) {
+    syncProject(id: $id) {
+      ...ProjectGithubFields
+      todoCount
+      openTodoCount
     }
   }
 `);

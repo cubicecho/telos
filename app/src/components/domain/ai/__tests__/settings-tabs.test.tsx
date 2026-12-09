@@ -25,6 +25,7 @@ vi.mock('@/components/domain/ai/mcp-server-manager', () => ({ McpServerManager: 
 vi.mock('@/components/domain/ai/prompt-settings', () => ({ PromptSettings: () => 'Prompt forms' }));
 vi.mock('@/components/domain/label/label-manager', () => ({ LabelManager: () => 'Labels' }));
 vi.mock('@/components/domain/template/template-manager', () => ({ TemplateManager: () => 'Templates' }));
+vi.mock('@/components/domain/github/github-settings', () => ({ GithubSettings: () => 'GitHub' }));
 
 function open(tab: string | undefined, ai: { on: boolean; settings: boolean }) {
   state.params = tab ? { tab } : {};

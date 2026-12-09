@@ -38,7 +38,7 @@ telos/
 │   │   │   ├── ui/          # cubeui primitives (installed via shadcn) — no app logic
 │   │   │   ├── app-form.tsx # `useAppForm`: cubeui's `createAppForm`, plus the date and colour fields
 │   │   │   ├── page-layout.tsx, card-layout.tsx, section.tsx, grid-layout.tsx  # cubeui layouts
-│   │   │   ├── domain/      # project/, todo/, lane/, label/, settings/
+│   │   │   ├── domain/      # project/, todo/, lane/, label/, settings/, github/ (token, follow, source strip)
 │   │   │   └── layouts/     # sidebar
 │   │   └── lib/             # apollo, auth, theme, cache writers, blocking, graphql documents, cn()
 │   ├── public/index.html    # HTML shell; applies the theme before first paint

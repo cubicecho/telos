@@ -2,10 +2,12 @@ import { Pressable, Text, View } from 'react-native';
 import { AiIgnoredBadge } from '@/components/domain/ai/ai-ignored-badge';
 import type { LiveRun, StuckTodo, WaitingTodo } from '@/components/domain/ai/project-activity';
 import { LiveDot } from '@/components/domain/ai/run-log';
+import { GithubLink } from '@/components/domain/github/github-link';
 import { LabelBadge } from '@/components/domain/label/label-badge';
 import { DueBadge } from '@/components/domain/todo/due-badge';
 import type { TodoSummary } from '@/components/domain/todo/types';
 import { Button } from '@/components/ui/button';
+import { ExternalLink } from '@/components/ui/icons';
 import { Progress } from '@/components/ui/progress';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { laneLock } from '@/lib/lanes';
@@ -111,6 +113,16 @@ export function BoardCardBody({
             size="icon-xs"
             className={cn('-mr-1 -mt-1 focus-visible:opacity-100', HOVER_REVEAL)}
           />
+        ) : null}
+        {/* A todo pulled from GitHub opens there too: its issue or pull request is where it changes. */}
+        {todo.githubUrl ? (
+          <GithubLink
+            url={todo.githubUrl}
+            label={`Open “${todo.title}” on GitHub`}
+            className="-mr-1 p-0.5 text-foreground/60 hover:text-foreground"
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+          </GithubLink>
         ) : null}
       </View>
 
@@ -239,6 +251,7 @@ export function BoardCard({
   onWatch,
   onRetry,
   onRun,
+  followsGithub = false,
 }: {
   todo: TodoSummary;
   lanes: readonly LaneSummary[];
@@ -251,16 +264,18 @@ export function BoardCard({
   onWatch?: (() => void) | undefined;
   onRetry?: (() => void) | undefined;
   onRun?: (() => void) | undefined;
+  /** Set when its board changes on GitHub only: the card neither drags nor offers a lane. */
+  followsGithub?: boolean | undefined;
 }) {
   // A blocked card is not draggable — the same choice the row's checkbox makes,
   // disabling the affordance rather than letting it fail — but it stays a drop
   // target, so the cards around it can still be reordered over it.
   return (
-    <DraggableCard id={todo.id} laneId={todo.lane?.id} locked={laneLock(todo) != null}>
+    <DraggableCard id={todo.id} laneId={todo.lane?.id} locked={followsGithub || laneLock(todo) != null}>
       <BoardCardBody
         todo={todo}
         lanes={lanes}
-        onMove={onMove}
+        onMove={followsGithub ? undefined : onMove}
         onEdit={onEdit}
         mark={mark}
         live={live}

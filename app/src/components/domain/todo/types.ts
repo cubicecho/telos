@@ -23,4 +23,6 @@ export interface TodoSummary {
   dependencies: readonly { id: string; title: string; completedAt: string | null }[];
   labels: readonly LabelSummary[];
   lane: LaneSummary | null;
+  /** Its issue, pull request or project item on GitHub, when a pull made it. */
+  githubUrl?: string | null | undefined;
 }
