@@ -9,7 +9,8 @@
     "build": "echo 'no server build needed — TypeScript runs directly'",
     "start": "node --experimental-strip-types src/index.ts",
     "clean": "rm -rf __generated__",
-    "codegen": "node --experimental-strip-types --import=./src/core/preload-env.ts src/graphql/write-schema.ts && graphql-codegen-esm"
+    "codegen": "node --experimental-strip-types --import=./src/core/preload-env.ts src/graphql/write-schema.ts && graphql-codegen-esm",
+    "github:schema": "curl -sSfL -o src/github/schema.docs.graphql https://docs.github.com/public/fpt/schema.docs.graphql"
   },
   "dependencies": {
     "@better-auth/api-key": "^1.7.28",
@@ -22,6 +23,8 @@
     "@cubicecho/mcp-host": "^1.0.0",
     "@modelcontextprotocol/node": "^2.1.2",
     "@modelcontextprotocol/server": "^2.4.0",
+    "@octokit/graphql": "^9.0.6",
+    "@octokit/request": "^10.0.19",
     "@telos/db": "*",
     "@telos/runner": "*",
     "@vantreeseba/drizzle-graphql": "^19.0.0",

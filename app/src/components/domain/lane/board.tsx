@@ -49,6 +49,7 @@ import { useMoveTodo } from './use-move-todo';
 export function Board({
   projectId,
   aiEnabled = false,
+  followsGithub = false,
   lanes,
   todos,
   live,
@@ -59,6 +60,8 @@ export function Board({
   projectId: string;
   /** The project's own AI switch. */
   aiEnabled?: boolean;
+  /** Set when the project follows a GitHub project, whose board changes on GitHub only for now. */
+  followsGithub?: boolean;
   lanes: readonly CachedLane[];
   todos: readonly TodoSummary[];
   /** The runs working todos now, by todo id. The page polls it, for its header too. */
@@ -191,9 +194,12 @@ export function Board({
               onEditAgent={agentsOn && laneAgentsQuery.data ? () => setAgentLane(lane) : undefined}
               ai={boardAi}
               marks={marks}
+              followsGithub={followsGithub}
             />
           ))}
-          <LaneComposer onCreate={(name) => run(() => actions.createLane(name, lanes.length))} />
+          {followsGithub ? null : (
+            <LaneComposer onCreate={(name) => run(() => actions.createLane(name, lanes.length))} />
+          )}
         </ScrollView>
       </DragBoard>
 

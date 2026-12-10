@@ -1,6 +1,6 @@
 // The site's glossary, read from the domain model's Glossary section.
 //
-// `.agents/domain-model.md` is the one place telos's words are defined; the
+// `_agents/domain-model.md` is the one place telos's words are defined; the
 // glossary page is built from it so the two cannot drift. Each entry there is
 // `- **Term (alias):** definition. Owner: where it lives in the code.` — the
 // page keeps the definition and drops everything from `Owner:` on. The
@@ -17,7 +17,7 @@ const INTERNAL = 'Internals';
 /**
  * The public groups of the domain model's glossary, in order.
  *
- * @param {string} markdown The whole of `.agents/domain-model.md`.
+ * @param {string} markdown The whole of `_agents/domain-model.md`.
  * @returns {Group[]} Each group with its entries, the Internals group left out.
  */
 export function parseGlossary(markdown) {

@@ -23,4 +23,20 @@ export interface TodoSummary {
   dependencies: readonly { id: string; title: string; completedAt: string | null }[];
   labels: readonly LabelSummary[];
   lane: LaneSummary | null;
+  /** The GitHub project item a pull made it from. Set for every todo of a project that follows GitHub. */
+  githubItemId?: string | null | undefined;
+  /** Its issue or pull request on GitHub, when a pull made it. A draft issue has none. */
+  githubUrl?: string | null | undefined;
+}
+
+/**
+ * Whether a todo came from GitHub, so that only a pull changes its title, description, lane,
+ * completion and archive for now (the follow_github_read_only migration). Its acceptance, due date,
+ * labels, dependencies and notes stay a person's.
+ *
+ * @param todo - Any todo, or an archived one.
+ * @returns True when a pull made it.
+ */
+export function fromGithub(todo: { githubItemId?: string | null | undefined }): boolean {
+  return todo.githubItemId != null;
 }

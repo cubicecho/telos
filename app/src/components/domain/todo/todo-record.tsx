@@ -39,6 +39,7 @@ const ACTOR_NAMES: Record<string, string> = {
   apiKey: 'An AI client',
   agent: 'An agent',
   system: 'Telos',
+  github: 'GitHub',
 };
 
 function actorName(kind: string): string {

@@ -1,7 +1,7 @@
 # Coding standards ledger
 
 Findings from the `coding-standards` skill's refactor workflow. What the system is lives in
-`.agents/domain-model.md`; this file holds what should change. IDs are stable — don't renumber when items are removed.
+`_agents/domain-model.md`; this file holds what should change. IDs are stable — don't renumber when items are removed.
 `(unverified)` marks items inferred from docs or naming rather than confirmed in code.
 Nothing here is implemented until approved.
 
@@ -32,6 +32,13 @@ Nothing here is implemented until approved.
 | A5 | API change | `submitRequest` becomes `fileTodo`; `cancelRequest` becomes `markHandsOff` | "Request" names no thing: one makes a todo in the new-todo lane, the other marks one hands off | — | approved |
 | R6 | Refactor [readability] | The "standing protocol" becomes the **reply format** (`REPLY_FORMAT`) | Says what it is: how a reply is read | — | approved |
 | M11 | Model change | A **job** is one lane's agent's stretch of work on a todo, made of runs: a view over history and runs | Arrival, touched, attempts and finished here become facts about one job | — | approved |
+| M12 | Model change | A project's **source**: local, or a GitHub project whose single-select field's options are its lanes and whose items are its todos | GitHub boards in telos with no second kind of lane or todo | — | approved |
+| M13 | Model change | An account's **GitHub connection** (a token, server-only) that a source reads through | The credential is a person's, the source a project's | — | approved |
+| M14 | Model change | In a sourced project GitHub owns lane, title, description, archived, parent and blockers; telos writes locally and the sync job pushes from the change feed; the next pull wins a conflict | Triggers and `finishRun` stay local and synchronous; one conflict rule | M12 | approved |
+| M15 | Model change | The `github` actor: changes pulled from GitHub are its history events, and a move is an arrival | History says GitHub did it | M12 | approved (whether it counts as touched: Q1, open) |
+| M16 | Model change | A lane whose option goes from GitHub is retired, keeping its agent and routes; a renamed option renames it | A change on GitHub never loses a lane's setup | M12 | approved |
+| M17 | Model change | In a sourced project a pulled move may move a blocked todo; done is the option mapped to the done lane | Telos never refuses what GitHub already did | M12 | approved |
+| M18 | Model change | Filed todos become draft items; a split adds sub-issues in the source's repo (a draft is converted first; no repo, the parent link stays in telos); blockers map to `blockedBy` on issues | Umbrellas and blockers keep their meaning where GitHub can hold them | M14 | approved |
 | F3 | Feature | A requested run that cannot start says why on the card | A run request gets round nothing, so the card should say what it waits on | — | approved |
 | T1 | Test [pin] | Pin how a finished run is read and routed | Protects A2 | — | done |
 | T2 | Test [pin] | Pin the order of the system prompt's layers | Protects A3 | — | done |
@@ -56,13 +63,24 @@ Nothing here is implemented until approved.
 | D1 | Docs | AGENTS.md and README.md describe the agent model | Docs match code | R1 | done |
 | D2 | Docs | AGENTS.md links the domain model's glossary instead of defining the same terms in its rules | One definition per term | — | open |
 | R4 | Refactor [readability] · low value | "Request" means four things; rename three | Glossary | A5 | open (A5 takes the AI actor's; A8 took the draft's; run request and the form's group remain) |
+| A9 | API change | Account GitHub connection: a server-only `github_connections` table, `setGithubToken` / `removeGithubConnection`, and `githubConnection { login }` | M13 | — | done |
+| A10 | API change | Project source: `projects.github*` columns, `lanes.githubOptionId` and `retiredAt`, `todos.githubItemId` and content columns, readable but refused to generated writes (`SYNC_COLUMNS`); lane finders skip retired lanes; `githubProjects` and `githubFields` to pick from. `followGithubProject` moved to F5, as it starts the first pull | M12, M16 | A9 | done |
+| A11 | API change | `github` joins the actor kinds: `ACTOR_KINDS`, the column check, and the app's actor names (the column has no check, and on the wire it is a string until A6). `TOUCHED` is unchanged until Q1 | M15 | — | done |
+| F4 | Feature | `server/src/github/client.ts`: GitHub GraphQL over the connection's token, paging a project's options and items | M12 | A9 | done |
+| F5 | Feature | `followGithubProject` makes a project from a GitHub project and pulls it; `pullProject`: reconcile options to lanes (create, rename, reorder, retire) and items to todos (create, edit, move, archive, restore) as the `github` actor, writing nothing when nothing changed | M12, M15, M16, M17 | F4, A10, A11, T3 | done |
+| F6 | Feature | `startGithubSync` beside `startPruning`: pull every source on an interval (core/defaults.ts), record the last sync and error on the source; `syncProject` pulls one now | M12 | F5 | done |
+| F7 | Feature | Phase 1 is read-only: in a sourced project, only a pull may change a todo's title, description, lane, completion, archive, parent or place, add a todo, or add, rename, move or mark done a lane, and AI cannot be turned on; enforced by triggers, as SQLSTATE TLGH1, which the API answers as BAD_USER_INPUT. Deletes pass (a project's delete cascades; a pull puts back the rest). Phase 2 lifts this | M14 (deferred) | A10 | done |
+| F8 | Feature | The app: a GitHub token in Settings, "Follow a GitHub project" in the new-project flow, the project header's source, last sync, error and Sync now, and cards linking to their issue | M12, M13 | A9, A10, F6, F7 | done |
+| F9 | Feature | The list and the todo dialog offer nothing GitHub owns: a pulled todo's row has no checkbox, Archive or lane items and links to its issue; the dialog shows its title and description but does not send them; the Archived view offers no Restore for one | M12 | F8 | done |
+| T3 | Test [pin] | A fake GitHub GraphQL server (like `__tests__/sso/fake-provider.ts`) and pull tests: first import, rename, reorder, retire, move, archive, nothing changed. There is no code to pin first, so the fake lands with F4 and the pull tests with F5 | Protects F5 | — | done |
+| D4 | Docs | README "Following a GitHub project" (token scopes, polling, read-only for now); AGENTS.md rules for the sync | Docs match code | F8 | done |
 
 Status is `open`, `proposed`, `approved`, `declined` or `done`.
 
 ## Model changes
 
 The domain model describes the code as it is, so a change waits here until the commit
-that makes it true writes it into `.agents/domain-model.md`.
+that makes it true writes it into `_agents/domain-model.md`.
 
 ### M1 — Merge: one outcome rule for every run
 
@@ -184,6 +202,47 @@ failed runs; yes is a retry. No dialog while a run holds it or its job is open a
 session (`todo_sessions`, one per agent per todo) stays apart, so an agent's servers keep
 their context across its jobs on a todo. A table written in one place (`jobs.ts`) is the
 next step if the view is too slow or the UI needs to store something on a job.
+Status: approved.
+
+
+### M12 to M18 — Introduce: projects that follow a GitHub project
+
+As-is: a project's lanes and todos exist only in telos. To-be: a project has a **source**,
+local or a GitHub project (Projects v2), read through its owner's **GitHub connection**
+(M13). A sourced project's lanes are the options of one single-select field (Status unless
+the person picks another), in option order and keyed by option id; one is mapped to the done
+lane. Its todos are the project's items (issues, pull requests, draft issues): title and
+body are the todo's title and description. Changes pulled from GitHub are made by the
+**`github` actor** (M15); a move is an arrival. An option removed on GitHub **retires** its
+lane, keeping its agent and routes, and its todos go to the new-todo lane (M16). A pulled
+move may move a blocked todo, which stays blocked for agents, and done is the option mapped
+to the done lane, whatever the issue's state (M17).
+
+GitHub owns the board fields: lane, title, description, archived, parent and blockers.
+Telos writes them locally and a **sync job** in the server pushes each change from the
+change feed; when a push fails, the next pull restores GitHub's value and the todo's thread
+gets a note saying why; GitHub wins any conflict (M14). A todo filed in telos becomes a draft
+item; a split adds sub-issues in the source's repo, converting a draft first, and with no
+repo the parent link stays in telos; blockers map to `blockedBy`, issues only (M18).
+Acceptance, agents, routes, WIP limit, max attempts, AI mode, hands off, runs, notes and
+artifacts stay telos's.
+
+Phases: 1, read-only import and polling (A9–A11, F4–F8, T3, D4); 2, write-back through the
+sync job; 3, sub-issues, blockers and comments; 4, webhooks for organization projects
+(`projects_v2_item` is organization-only, so user projects keep polling).
+
+Decided: organization and user projects; write-back; draft issues allowed; the field is
+picked, Status by default; a token first, a GitHub App with webhooks later; the sync job
+runs in the server; a failed push is restored by the next pull, with a note.
+Phase 1 answers: items with no value on the field go to a **No status** lane that no
+option backs, first, as GitHub shows them (Q4); the client is `@octokit/graphql`, with
+operations typed by graphql-codegen from GitHub's schema, so each query fetches only the
+fields it names (Q5); the connection is a classic token with the `project` scope (read and
+write), plus `repo` for items from private repositories, which GitHub hides from a token
+without access to them (Q6).
+Open: **Q1**, whether a GitHub move counts as touched (suggested: only when GitHub says a
+person, not a bot, made it). M11's job, once built, retires touched: a GitHub move would then
+start a job like any arrival, and Q1 becomes whether a bot's move may.
 Status: approved.
 
 ---

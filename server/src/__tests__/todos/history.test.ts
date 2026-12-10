@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import * as dbSchema from '@telos/db/schema';
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { GITHUB, stampActor } from '../../todos/provenance.ts';
 import { createClient, createTestDb, createUser, type TestClient, type TestDb } from '../helpers.ts';
 
 // A todo's history, its notes, and the columns that came with them. History is
@@ -145,6 +146,21 @@ describe('todo history', () => {
       actorKind: 'apiKey',
       actorKeyId: keyId,
       reason: 'Not needed.',
+    });
+  });
+
+  it('says when GitHub made the change', async () => {
+    // The sync stamps its pulls as GitHub's, never as a person's or as Telos's.
+    await db.transaction(async (tx: TestDb) => {
+      await stampActor(tx, GITHUB, { reason: 'Moved on GitHub.' });
+      await tx.update(dbSchema.todos).set({ laneId: lanes[1].id }).where(eq(dbSchema.todos.id, todoId));
+    });
+    expect((await history()).at(-1)).toMatchObject({
+      kind: 'move',
+      toLaneId: lanes[1].id,
+      actorKind: 'github',
+      actorKeyId: null,
+      reason: 'Moved on GitHub.',
     });
   });
 

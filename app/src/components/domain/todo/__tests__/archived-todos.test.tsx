@@ -40,6 +40,19 @@ describe('ArchivedTodos', () => {
     await vi.waitFor(() => expect(restored).toHaveBeenCalled());
   });
 
+  it('offers no restore for a todo GitHub archived, which comes back with its item', async () => {
+    const [row] = ARCHIVED.result.data.todos;
+    const pulled = { ...ARCHIVED, result: { data: { todos: [{ ...row, githubItemId: 'PVTI_1' }] } } };
+    render(
+      <MockedProvider mocks={[pulled]}>
+        <ArchivedTodos projectId="p1" />
+      </MockedProvider>,
+    );
+    expect(await screen.findByText('Comes back if it does on GitHub')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Restore Old idea' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete Old idea for good' })).toBeInTheDocument();
+  });
+
   it('deletes one for good only once asked twice', async () => {
     const user = userEvent.setup();
     const deleted = vi.fn(() => ({ data: { deleteTodo: { __typename: 'Todo', id: 't1' } } }));
