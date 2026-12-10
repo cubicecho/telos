@@ -1,7 +1,8 @@
 import { MockedProvider } from '@apollo/client/testing';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { Linking } from 'react-native';
+import { describe, expect, it, vi } from 'vitest';
 import type { LiveRun } from '@/components/domain/ai/project-activity';
 import { AiStateDocument, LabelsDocument } from '@/lib/graphql';
 import { TodoRow } from '../todo-row';
@@ -96,5 +97,25 @@ describe('TodoRow', () => {
     expect(screen.getByRole('menuitem', { name: /Done/ })).toBeInTheDocument();
     expect(await screen.findByRole('menuitemcheckbox', { name: 'urgent' })).toBeInTheDocument();
     expect(screen.getByText('Nothing else in this project yet.')).toBeInTheDocument();
+  });
+
+  it('offers no completing, archiving or moving for a todo from GitHub, and opens it there', async () => {
+    const user = userEvent.setup();
+    const pulled = { ...TODO, githubItemId: 'PVTI_1', githubUrl: 'https://github.com/octo/app/issues/7' };
+    render(
+      <MockedProvider mocks={[AI_OFF, LABELS]}>
+        <TodoRow todo={pulled} projectId="p1" siblings={[pulled]} lanes={LANES} />
+      </MockedProvider>,
+    );
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    const open = vi.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    fireEvent.click(screen.getByRole('link', { name: `Open “${TODO.title}” on GitHub` }));
+    expect(open).toHaveBeenCalledWith('https://github.com/octo/app/issues/7');
+
+    await user.click(screen.getByRole('button', { name: `Actions for ${TODO.title}` }));
+    expect(await screen.findByRole('menuitem', { name: 'Edit' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Archive' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: /Done/ })).not.toBeInTheDocument();
+    expect(await screen.findByRole('menuitemcheckbox', { name: 'urgent' })).toBeInTheDocument();
   });
 });

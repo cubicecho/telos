@@ -995,6 +995,7 @@ export const ArchivedTodosDocument = graphql(`
       title
       completedAt
       archivedAt
+      githubItemId
       lane {
         id
         name
@@ -1442,6 +1443,7 @@ export const AccountArchivedTodosDocument = graphql(`
       title
       completedAt
       archivedAt
+      githubItemId
       lane {
         id
         name

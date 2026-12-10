@@ -16,6 +16,7 @@ import {
   ProjectTodosDocument,
   RestoreTodoDocument,
 } from '@/lib/graphql';
+import { fromGithub } from './types';
 
 // A project's archived todos: put away rather than gone, each one a click from
 // coming back, or a confirmation from being deleted for good.
@@ -32,6 +33,8 @@ export interface ArchivedTodo extends Archived {
   lane?: { name: string } | null | undefined;
   /** Its project, named only in a list across projects. */
   project?: { name: string } | null | undefined;
+  /** Set when a pull made it: it comes back only when it comes back on GitHub. */
+  githubItemId?: string | null | undefined;
 }
 
 export function ArchivedTodos({ projectId }: { projectId: string }) {
@@ -115,15 +118,20 @@ export function ArchivedTodoList({
                   .join(' · ')}
               </Text>
             </View>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={busy}
-              aria-label={`Restore ${todo.title}`}
-              onPress={() => run(() => restoreTodo({ variables: { id: todo.id } }))}
-              iconSlot={<ArchiveRestore className="h-4 w-4" />}
-              content="Restore"
-            />
+            {/* Archived by a pull because its item left the GitHub project: it returns with it. */}
+            {fromGithub(todo) ? (
+              <Text className="text-foreground/60 text-xs">Comes back if it does on GitHub</Text>
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                aria-label={`Restore ${todo.title}`}
+                onPress={() => run(() => restoreTodo({ variables: { id: todo.id } }))}
+                iconSlot={<ArchiveRestore className="h-4 w-4" />}
+                content="Restore"
+              />
+            )}
             <ConfirmButton
               variant="ghost"
               size="icon-xs"

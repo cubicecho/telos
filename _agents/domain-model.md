@@ -177,7 +177,8 @@ the site.
   GitHub says why on the project. For now its board changes only on GitHub, and agents may not
   work it; what is telos's own (acceptance, due dates, labels, notes, a lane's agent and limits)
   a person still changes here, and the app offers nothing else: its board has no composers, menus
-  or dragging, and each card opens its item on GitHub.
+  or dragging, its rows no checkbox, Archive or lane, its dialog sends no title or description, its
+  archive no Restore, and each card and row opens its item on GitHub.
   Owner: `projects.githubProjectId`, `followGithubProject`, `pullProject`, `startGithubSync`
   and `syncProject` in `server/src/github/`; `GITHUB_DEFAULTS.syncEveryMinutes`.
 - **Lane:** a column in a project. A lane can have an agent that works the todos in it,
