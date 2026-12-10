@@ -1,3 +1,23 @@
+# [13.1.0](https://github.com/cubicecho/telos/compare/v13.0.0...v13.1.0) (2026-12-10)
+
+
+### Bug Fixes
+
+* load the GitHub client without generated code at runtime ([7462a71](https://github.com/cubicecho/telos/commit/7462a71a57ec1cf984c20456e6af0eacbe691b7e))
+
+
+### Features
+
+* follow a GitHub project from the app (F8) ([7be34e8](https://github.com/cubicecho/telos/commit/7be34e8e10b03f05f92375eaba0907486b5db4a5))
+* follow a GitHub project, and pull it into lanes and todos (F5) ([2924f02](https://github.com/cubicecho/telos/commit/2924f027ba55e47fc2a339cbd5a98d8efa3f8ac9))
+* keep a followed project's board GitHub's alone, for now (F7) ([f5677db](https://github.com/cubicecho/telos/commit/f5677db0b1ab3e6dc78aabffe70df514447cffc9))
+* keep followed projects in step with GitHub (F6) ([24253e5](https://github.com/cubicecho/telos/commit/24253e5c019f50ca9d51568e574d556eb6311dd4))
+* let an account connect to GitHub with a classic token (A9) ([f5390e7](https://github.com/cubicecho/telos/commit/f5390e7e5cb97c5e179e5619270cacac0bd97ebe))
+* name GitHub as the actor of changes pulled from it (A11) ([6a47645](https://github.com/cubicecho/telos/commit/6a4764526f85232a32a08bc9432c73dba1afd101))
+* offer nothing GitHub owns in the list and the todo dialog (F9) ([1a9ce98](https://github.com/cubicecho/telos/commit/1a9ce98804b589c3b044e7be812cb3d1ac725a9c))
+* read GitHub projects through typed operations (F4) ([5dafd08](https://github.com/cubicecho/telos/commit/5dafd08dd912b800d718d149d09fa5731884f791))
+* tie projects, lanes and todos to GitHub, and list what to follow (A10) ([8a9df8f](https://github.com/cubicecho/telos/commit/8a9df8f1b34f5a688bf3b850ebc34660e89e755d))
+
 # [13.0.0](https://github.com/cubicecho/telos/compare/v12.2.0...v13.0.0) (2026-12-09)
 
 
