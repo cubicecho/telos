@@ -126,6 +126,7 @@ domain.
 | `AI_ENABLED` | — | Set to `false` to remove AI entirely: no MCP endpoint, no API keys, no agents, no switch in Settings. Otherwise an admin turns it on in Settings. |
 | `RUNNER_POLL_SECONDS` | `5` | How long the runner waits when nothing is ready. |
 | `RUNNER_KEY` | made up at boot | Only for a second runner on another host (`runner/`, with `TELOS_URL`): set the same value on both. |
+| `GITHUB_API_URL` | `https://api.github.com` | Where followed GitHub projects are read from (below). Set it for GitHub Enterprise Server: `https://<host>/api`. |
 
 ### Signing in
 
@@ -375,6 +376,34 @@ Agents talk to any OpenAI-compatible endpoint, so a local Ollama works. An
 agent's base URL and the account's MCP servers are fetched from the server's host, so on
 a shared instance keep it where it cannot reach anything private. The runner
 runs no commands on its host: every MCP server is a URL.
+
+## Following a GitHub project
+
+A project can follow a project on GitHub, yours or one of your organizations',
+instead of having a board of its own. The options of one of its single-select
+fields (Status, unless you pick another) are the lanes, after a **No status**
+lane for items with none; its issues, pull requests and draft issues are the
+todos, with their titles and bodies. One option is the done lane: Done, unless
+you pick another.
+
+1. Make a [classic personal access token](https://github.com/settings/tokens/new?scopes=project,repo&description=Telos)
+   with the `project` scope, and `repo` as well to see items from private
+   repositories. Fine-grained tokens cannot read projects a user owns.
+2. Paste it under **GitHub** in Settings. Telos checks it with GitHub first and
+   says what is wrong with one it refuses.
+3. Choose **New project → Follow a GitHub project instead**, and pick the project.
+
+Telos pulls every followed project every five minutes, or at once with
+**Sync now** in the project's header, which also says when the last pull was
+and why one failed. A pull makes telos match GitHub and changes nothing that
+already matches. Columns removed on GitHub are retired here, and items removed
+there are archived.
+
+**For now it is read-only.** A followed project's board changes on GitHub:
+moving, adding, retitling, completing or archiving its todos, and changing its
+lanes, is refused, and agents cannot work it. What is telos's own stays yours to
+change: acceptance, due dates, labels, notes, and a lane's limits. Writing back
+to GitHub comes later.
 
 ## Keeping a copy in step
 

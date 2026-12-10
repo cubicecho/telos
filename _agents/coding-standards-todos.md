@@ -72,7 +72,7 @@ Nothing here is implemented until approved.
 | F7 | Feature | Phase 1 is read-only: in a sourced project, only a pull may change a todo's title, description, lane, completion, archive, parent or place, add a todo, or add, rename, move or mark done a lane, and AI cannot be turned on; enforced by triggers, as SQLSTATE TLGH1, which the API answers as BAD_USER_INPUT. Deletes pass (a project's delete cascades; a pull puts back the rest). Phase 2 lifts this | M14 (deferred) | A10 | done |
 | F8 | Feature | The app: a GitHub token in Settings, "Follow a GitHub project" in the new-project flow, the project header's source, last sync, error and Sync now, and cards linking to their issue | M12, M13 | A9, A10, F6, F7 | done |
 | T3 | Test [pin] | A fake GitHub GraphQL server (like `__tests__/sso/fake-provider.ts`) and pull tests: first import, rename, reorder, retire, move, archive, nothing changed. There is no code to pin first, so the fake lands with F4 and the pull tests with F5 | Protects F5 | — | done |
-| D4 | Docs | README "Following a GitHub project" (token scopes, polling, read-only for now); AGENTS.md rules for the sync | Docs match code | F8 | approved |
+| D4 | Docs | README "Following a GitHub project" (token scopes, polling, read-only for now); AGENTS.md rules for the sync | Docs match code | F8 | done |
 
 Status is `open`, `proposed`, `approved`, `declined` or `done`.
 
