@@ -25,7 +25,6 @@ export const USER_OWNED_TABLES = [
   'todoLabels',
   'todoNotes',
   'todoEvents',
-  'agents',
   'prompts',
   'mcpServers',
   'runs',
@@ -121,9 +120,7 @@ export function aiLane(userId: string): Conditions {
  * The rows of each table an AI caller reaches. A table named nowhere here is
  * reached as its user reaches it; `null` is not reached at all.
  *
- * An agent's row holds its key and its MCP servers' secrets, so AI reads the
- * roster instead (`agentRoster`, ai/reads.ts), which carries neither. A todo
- * AI reaches may be archived, so `restoreTodo` can find it; what hangs off a
+ * A todo AI reaches may be archived, so `restoreTodo` can find it; what hangs off a
  * todo is hidden once the todo is archived.
  *
  * @param userId - Whose rows.
@@ -132,8 +129,7 @@ export function aiLane(userId: string): Conditions {
 export function aiReach(userId: string): Partial<Record<RowSubject, Conditions | null>> {
   const onTodo = through('todo', aiTodo(userId));
   return {
-    agents: null,
-    // An agent's prompt is its instructions, which are a person's to write.
+    // A prompt is a lane's instructions, which are a person's to write.
     prompts: null,
     mcpServers: null,
     projects: aiProject(userId),

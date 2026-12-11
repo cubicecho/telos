@@ -8,7 +8,7 @@ import { FieldWrapper, useFieldContext } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { describeError } from '@/lib/errors';
 import { formatCount } from '@/lib/format';
-import { AgentModelsDocument } from '@/lib/graphql';
+import { AiModelsDocument } from '@/lib/graphql';
 import { withOrphanOptions } from '@/lib/select-options';
 
 // The endpoint first, then its models: the shape min-agent's Model panel has.
@@ -52,11 +52,12 @@ export const BASE_URL_HELP =
 /**
  * The models one endpoint lists, asked for when told to.
  *
- * @param agentId - The agent being edited, whose stored key the server may use; null for a new one or the defaults.
+ * The AI config's stored key is used by the server when the endpoint is its own.
+ *
  * @returns What was asked and what came back.
  */
-export function useEndpointModels(agentId: string | null) {
-  const [load, query] = useLazyQuery(AgentModelsDocument, { fetchPolicy: 'network-only' });
+export function useEndpointModels() {
+  const [load, query] = useLazyQuery(AiModelsDocument, { fetchPolicy: 'network-only' });
   const [asked, setAsked] = useState<{ baseUrl: string; apiKey: string } | null>(null);
 
   /**
@@ -69,7 +70,7 @@ export function useEndpointModels(agentId: string | null) {
     if (!url) return;
     if (!force && asked && asked.baseUrl === url && asked.apiKey === key) return;
     setAsked({ baseUrl: url, apiKey: key });
-    void load({ variables: { baseUrl: url, agentId, apiKey: key || null } }).catch(() => undefined);
+    void load({ variables: { baseUrl: url, apiKey: key || null } }).catch(() => undefined);
   }
 
   const done = asked !== null && !query.loading;
@@ -79,7 +80,7 @@ export function useEndpointModels(agentId: string | null) {
     loading: query.loading,
     error: done && query.error ? describeError(query.error) : null,
     /** Null until an answer is in: not asked, still asking, or refused. */
-    models: done && !query.error ? (query.data?.agentModels ?? null) : null,
+    models: done && !query.error ? (query.data?.aiModels ?? null) : null,
   };
 }
 

@@ -8,10 +8,10 @@ import { type WorkTodo, workStates } from '../runs/ready.ts';
 import { resultRows } from '../todos/blocking.ts';
 import { requireAi } from './gate.ts';
 
-// What an account's agents did and spent, across every project it owns: the
+// What an account's runs did and spent, across every project it owns: the
 // two things the generated lists cannot say. Spend is the runs of a window
-// added up by project and by agent, with where the window really starts when
-// retention has trimmed it. Handed back is the todos a lane's agent gave up on
+// added up by project and by model, with where the window really starts when
+// retention has trimmed it. Handed back is the todos a lane gave up on
 // or finished with and has nowhere to send: aiStatus's handedBack state, across
 // every AI project.
 //
@@ -20,15 +20,15 @@ import { requireAi } from './gate.ts';
 //
 // Applied only when the instance has AI on.
 
-/** What a run whose agent was deleted is filed under. */
-export const DELETED_AGENT = 'A deleted agent';
+/** What a run that named no model is filed under. */
+export const NO_MODEL = 'No model';
 
 const DAY_MS = 24 * 60 * 60_000;
 
 const ACCOUNT_ACTIVITY_SDL = parse(`
-  "What one project's or one agent's runs spent in a window."
+  "What one project's runs, or one model's, spent in a window."
   type SpendLine {
-    "The project or the agent. Null for runs whose agent was deleted."
+    "The project. Null for a model, and for the total."
     id: ID
     name: String!
     runs: Int!
@@ -47,11 +47,11 @@ const ACCOUNT_ACTIVITY_SDL = parse(`
     total: SpendLine!
     "Each project with a run in the window, the most spent first."
     byProject: [SpendLine!]!
-    "Each agent with a run in the window, the most spent first."
-    byAgent: [SpendLine!]!
+    "Each model with a run in the window, the most spent first."
+    byModel: [SpendLine!]!
   }
 
-  "A todo its lane's agent handed back: it gave up on it, or finished with it and has nowhere to send it."
+  "A todo its lane handed back: it gave up on it, or finished with it and has nowhere to send it."
   type HandedBackTodo {
     todoId: ID!
     title: String!
@@ -72,9 +72,9 @@ const ACCOUNT_ACTIVITY_SDL = parse(`
   }
 
   extend type Query {
-    "What your runs spent since a moment, across every project, by project and by agent."
+    "What your runs spent since a moment, across every project, by project and by model."
     accountSpend(since: DateTime!): AccountSpend!
-    "Your todos, across your AI projects, that their lanes' agents handed back: the latest run first."
+    "Your todos, across your AI projects, that their lanes handed back: the latest run first."
     accountHandedBack: [HandedBackTodo!]!
   }
 `);
@@ -120,7 +120,7 @@ export function spendLine(row: SpendRow | undefined, name: string) {
  * @param schema - The schema so far.
  * @returns The schema with the account's activity queries.
  */
-/** A handed-back todo's work: its lane has an agent, so a name and a limit. */
+/** A handed-back todo's work: its lane has a prompt, so a name and a limit. */
 type HandedBackWork = WorkTodo & { handedBack: HandBack; laneId: string; laneName: string; maxAttempts: number };
 
 function isHandedBack(todo: WorkTodo): todo is HandedBackWork {
@@ -158,13 +158,13 @@ export function applyAccountActivityExtension(schema: GraphQLSchema): GraphQLSch
         ORDER BY total_tokens DESC, runs DESC, p.name
       `),
     );
-    const byAgent = resultRows<SpendRow>(
+    const byModel = resultRows<SpendRow>(
       await db.execute(sql`
-        SELECT a.id, a.name, ${SPEND_SUMS}
-        FROM runs r LEFT JOIN agents a ON a.id = r.agent_id
+        SELECT NULL AS id, r.model AS name, ${SPEND_SUMS}
+        FROM runs r
         WHERE ${window}
-        GROUP BY a.id, a.name
-        ORDER BY total_tokens DESC, runs DESC, a.name
+        GROUP BY r.model
+        ORDER BY total_tokens DESC, runs DESC, r.model
       `),
     );
 
@@ -183,7 +183,7 @@ export function applyAccountActivityExtension(schema: GraphQLSchema): GraphQLSch
       retentionDays,
       total: spendLine(total, 'Every project'),
       byProject: byProject.map((row) => spendLine(row, 'A project')),
-      byAgent: byAgent.map((row) => spendLine(row, DELETED_AGENT)),
+      byModel: byModel.map((row) => spendLine(row, NO_MODEL)),
     };
   };
 

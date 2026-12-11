@@ -1,29 +1,29 @@
 import { parseJson } from '@cubicecho/agent-core';
 import type { Assignment, ProposedTodo, RefinedTodo } from './telos.ts';
 
-// What an agent is told. Its system prompt is only what people wrote, broadest
-// first: the account's agent instructions (telos's default until the account
-// writes its own, resolved by the server), the project, the project's prompt,
-// then the prompt the agent was given. What its kind of agent replies with (a
-// ruling, a report, a refine or a split) is in that last prompt, and how a
-// reply is read back (`readReply` here, `verdictOf` on the server) is the same
-// whatever the prompts say.
+// What a run is told. Its system prompt is only what people wrote, broadest
+// first: the account's base prompt (telos's default until the account writes
+// its own, resolved by the server), the project, the project's prompt, then
+// the lane's prompt, appended. What its kind of lane replies with (a ruling, a
+// report, a refine or a split) is in that last prompt, and how a reply is read
+// back (`readReply` here, `verdictOf` on the server) is the same whatever the
+// prompts say.
 
 /**
- * The system prompt for a run: the account's agent instructions, the project
- * (its name, then its description), the project's prompt, and the agent's own
- * prompt, in that order. A layer that is blank is left out. Nothing else is
+ * The system prompt for a run: the account's base prompt, the project (its
+ * name, then its description), the project's prompt, and the lane's prompt,
+ * in that order. A layer that is blank is left out. Nothing else is
  * added, so what a run is told is what people wrote, and the run log shows it.
  *
  * @param assignment - What telos said about the run.
- * @param prompt - The body of the agent's prompt, if it has one.
+ * @param prompt - The body of the lane's prompt, if it has one.
  * @returns The system prompt.
  */
 export function systemPromptFor(assignment: Assignment, prompt: string | null): string {
   const project = [`Project: ${assignment.projectName}`, assignment.projectDescription?.trim()]
     .filter(Boolean)
     .join('\n\n');
-  return [assignment.agentInstructions, project, assignment.projectPrompt, prompt]
+  return [assignment.basePrompt, project, assignment.projectPrompt, prompt]
     .map((layer) => (layer ?? '').trim())
     .filter(Boolean)
     .join('\n\n');

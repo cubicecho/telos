@@ -125,8 +125,8 @@ async function keyToolsOff(db: DB, keyId: string): Promise<ReadonlySet<string>> 
 
 /**
  * The agent working a run, while the run may still act: running, inside its
- * lease, not asked to stop, and every AI switch over it still on. Read with its
- * agent's tool switches, once per request as a key's are.
+ * lease, not asked to stop, and every AI switch over it still on. Read with the
+ * AI config's tool switches, once per request as a key's are.
  *
  * @param db The database.
  * @param runId The run a token named.
@@ -134,9 +134,9 @@ async function keyToolsOff(db: DB, keyId: string): Promise<ReadonlySet<string>> 
  */
 async function resolveRun(db: DB, runId: string): Promise<Actor> {
   const [row] = await db
-    .select({ userId: dbSchema.runs.userId, toolsOff: dbSchema.agents.toolsOff })
+    .select({ userId: dbSchema.runs.userId, toolsOff: dbSchema.aiConfigs.toolsOff })
     .from(dbSchema.runs)
-    .leftJoin(dbSchema.agents, eq(dbSchema.agents.id, dbSchema.runs.agentId))
+    .leftJoin(dbSchema.aiConfigs, eq(dbSchema.aiConfigs.userId, dbSchema.runs.userId))
     .innerJoin(dbSchema.users, eq(dbSchema.users.id, dbSchema.runs.userId))
     .innerJoin(dbSchema.projects, eq(dbSchema.projects.id, dbSchema.runs.projectId))
     .innerJoin(dbSchema.todos, eq(dbSchema.todos.id, dbSchema.runs.todoId))

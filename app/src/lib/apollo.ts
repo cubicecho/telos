@@ -134,7 +134,6 @@ const cache = new InMemoryCache({
         labels: replace,
         runs: replace,
         artifacts: replace,
-        agents: replace,
         mcpServers: replace,
         boardTemplates: replace,
       },

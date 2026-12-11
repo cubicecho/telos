@@ -3,16 +3,16 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import {
-  AgentDefaultsDocument,
-  AgentsDocument,
+  AiConfigDocument,
   AiStateDocument,
   ApiKeysDocument,
   InstanceRunLimitDocument,
   McpServersDocument,
+  McpToolsDocument,
   SetAiEnabledDocument,
   SetInstanceAiEnabledDocument,
 } from '@/lib/graphql';
-import { AgentSettings, AiSettings } from '../ai-settings';
+import { AiSettings } from '../ai-settings';
 
 function aiState(instance: boolean, account: boolean, { available = instance, admin = false } = {}) {
   return {
@@ -38,22 +38,23 @@ const KEY = {
 };
 
 const keys = { request: { query: ApiKeysDocument }, result: { data: { apiKeys: [KEY] } } };
-const agents = { request: { query: AgentsDocument }, result: { data: { agents: [] } } };
 const servers = { request: { query: McpServersDocument }, result: { data: { mcpServers: [] } } };
+const tools = { request: { query: McpToolsDocument }, result: { data: { mcpTools: [] } } };
 
 // biome-ignore lint/suspicious/noExplicitAny: MockedProvider's mock array type
-function settings(mocks: any[], Component = AiSettings) {
+function settings(mocks: any[]) {
   render(
     <MockedProvider mocks={mocks}>
-      <Component />
+      <AiSettings />
     </MockedProvider>,
   );
 }
 
 const BUILT_IN = {
-  __typename: 'ResolvedAgentSettings',
+  __typename: 'ResolvedAiSettings',
   baseUrl: '',
   model: '',
+  remoteAgent: false,
   temperature: 0.7,
   maxTokens: 0,
   contextLength: 0,
@@ -66,15 +67,16 @@ const BUILT_IN = {
   maxRetries: 0,
 };
 
-const defaults = {
-  request: { query: AgentDefaultsDocument },
+const config = {
+  request: { query: AiConfigDocument },
   result: {
     data: {
-      agentDefaults: {
-        __typename: 'AgentDefaults',
+      aiConfig: {
+        __typename: 'AiConfig',
         id: 'u1',
         baseUrl: null,
         model: null,
+        remoteAgent: null,
         temperature: null,
         maxTokens: null,
         contextLength: null,
@@ -85,6 +87,8 @@ const defaults = {
         reasoningReplay: null,
         requestTimeoutSeconds: null,
         maxRetries: null,
+        mcpServerSlugs: null,
+        toolsOff: null,
         hasApiKey: false,
         resolved: BUILT_IN,
         builtIn: BUILT_IN,
@@ -143,7 +147,7 @@ describe('AiSettings', () => {
     expect(screen.queryByText('API keys')).not.toBeInTheDocument();
   });
 
-  it('turns AI on and then lists the keys, leaving the agents and servers to their own tabs', async () => {
+  it('turns AI on and then shows the AI config and the keys, leaving servers and prompts to their own tabs', async () => {
     const user = userEvent.setup();
     settings([
       aiState(true, false),
@@ -152,44 +156,30 @@ describe('AiSettings', () => {
         result: { data: { setAiEnabled: { __typename: 'User', id: 'u1', aiEnabled: true } } },
       },
       keys,
+      config,
+      servers,
+      tools,
     ]);
 
     await user.click(await screen.findByRole('switch', { name: 'Use AI on this account' }));
 
     expect(await screen.findByText('API keys')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText('Claude Code')).toBeInTheDocument());
-    expect(screen.queryByText(/^No agents yet\./)).not.toBeInTheDocument();
+    expect(await screen.findByText('AI config')).toBeInTheDocument();
     expect(screen.queryByText(/^No servers yet\./)).not.toBeInTheDocument();
-  });
-});
-
-describe('AgentSettings', () => {
-  it('draws nothing while the account has AI off', async () => {
-    settings([aiState(true, false)], AgentSettings);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(screen.queryByText(/^No agents yet\./)).not.toBeInTheDocument();
-  });
-
-  it('lists the agents once AI is on', async () => {
-    settings([aiState(true, true), defaults, defaults, defaults, agents, servers], AgentSettings);
-    expect(await screen.findByText(/^No agents yet\./)).toBeInTheDocument();
     // How many runs the instance works at once is an admin's.
     expect(screen.queryByText('Runs at once')).not.toBeInTheDocument();
   });
 
   it("gives an admin the instance's run limit", async () => {
-    settings(
-      [
-        aiState(true, true, { admin: true }),
-        { request: { query: InstanceRunLimitDocument }, result: { data: { instanceRunLimit: 2 } } },
-        defaults,
-        defaults,
-        defaults,
-        agents,
-        servers,
-      ],
-      AgentSettings,
-    );
+    settings([
+      aiState(true, true, { admin: true }),
+      { request: { query: InstanceRunLimitDocument }, result: { data: { instanceRunLimit: 2 } } },
+      keys,
+      config,
+      servers,
+      tools,
+    ]);
     expect(await screen.findByText('Runs at once')).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: '2' })).toHaveAttribute('aria-pressed', 'true');
   });

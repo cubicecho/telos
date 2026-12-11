@@ -49,7 +49,7 @@ describe('a stdio server', () => {
     const notices: string[] = [];
     const claim = {
       token: 't',
-      agent: { mcpServers: JSON.stringify([stdio]), mcpNotices: [] },
+      ai: { mcpServers: JSON.stringify([stdio]), mcpNotices: [] },
     } as unknown as Claim;
     const pool = await openTools(claim, { telosUrl: 'http://127.0.0.1:1', onNotice: (text) => notices.push(text) });
     try {
@@ -72,7 +72,7 @@ describe('a stdio server', () => {
 
   it('is not told a session is gone', async () => {
     const open = vi.fn();
-    const said = await tellServers({ id: 's', todoId: 't', agentName: 'A', mcpServers: JSON.stringify([stdio]) }, open);
+    const said = await tellServers({ id: 's', todoId: 't', mcpServers: JSON.stringify([stdio]) }, open);
     expect(said).toBe(STDIO_LEFT_OUT);
     expect(open).not.toHaveBeenCalled();
   });

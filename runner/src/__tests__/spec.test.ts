@@ -1,14 +1,13 @@
 import { AGENT_DEFAULTS, AGENT_SPEC, NO_KEY } from '@cubicecho/agent-core';
 import { describe, expect, it } from 'vitest';
-import { keyFor, remoteAgentConfig, resolveAgent, resolveRemoteAgent, specLayer, unrunnable } from '../spec.ts';
+import { keyFor, remoteAgentConfig, resolveConfig, specLayer, unrunnable } from '../spec.ts';
 
-// An agent says only what is different about it; the account's defaults fill
-// the rest, and agent-core's own fill what neither says.
+// The account's AI config says what it says; agent-core's own fill what it does not.
 
-const DEFAULTS = {
+const CONFIG = {
   baseUrl: 'http://llm.local/v1',
   model: 'qwen',
-  apiKey: 'default-key',
+  apiKey: 'config-key',
   temperature: 0.4,
   maxTokens: 2048,
   requestTimeoutSeconds: 120,
@@ -17,13 +16,13 @@ const DEFAULTS = {
   toolSelectModel: 'tiny',
 };
 
-describe('resolveAgent', () => {
-  it('inherits what the agent leaves null, and keeps what it says', () => {
-    const { config, warnings } = resolveAgent(DEFAULTS, { model: 'llama', maxRetries: null });
+describe('resolveConfig', () => {
+  it('keeps what the config says, and fills what it leaves null from agent-core', () => {
+    const { config, warnings } = resolveConfig({ ...CONFIG, maxToolIterations: null });
     expect(warnings).toEqual([]);
     expect(config).toMatchObject({
       baseUrl: 'http://llm.local/v1',
-      model: 'llama',
+      model: 'qwen',
       temperature: 0.4,
       maxTokens: 2048,
       requestTimeoutSeconds: 120,
@@ -34,32 +33,30 @@ describe('resolveAgent', () => {
     });
   });
 
-  it('reads zero and off as values, not as "inherit"', () => {
-    const { config } = resolveAgent(DEFAULTS, { temperature: 0, maxTokens: 0, maxRetries: 0, toolDiscovery: false });
+  it('reads zero and off as values, not as "unset"', () => {
+    const { config } = resolveConfig({ ...CONFIG, temperature: 0, maxTokens: 0, maxRetries: 0, toolDiscovery: false });
     expect(config).toMatchObject({ temperature: 0, maxTokens: 0, maxRetries: 0, toolDiscovery: 'eager' });
   });
 
-  it('passes a reasoning effort down, and lets an agent turn a default one off', () => {
-    const effort = { ...DEFAULTS, reasoningEffort: 'high' };
-    expect(resolveAgent(effort, {}).config.reasoningEffort).toBe('high');
-    expect(resolveAgent(effort, { reasoningEffort: null }).config.reasoningEffort).toBe('high');
-    expect(resolveAgent(effort, { reasoningEffort: 'off' }).config.reasoningEffort).toBe('off');
-    expect(resolveAgent(DEFAULTS, {}).config.reasoningEffort).toBeUndefined();
+  it('passes a reasoning effort down, off included', () => {
+    expect(resolveConfig({ ...CONFIG, reasoningEffort: 'high' }).config.reasoningEffort).toBe('high');
+    expect(resolveConfig({ ...CONFIG, reasoningEffort: 'off' }).config.reasoningEffort).toBe('off');
+    expect(resolveConfig(CONFIG).config.reasoningEffort).toBeUndefined();
   });
 
-  it('passes a reasoning replay down, and lets an agent say otherwise', () => {
-    const replay = { ...DEFAULTS, reasoningReplay: 'tool-loop' };
-    expect(resolveAgent(replay, {}).config.reasoningReplay).toBe('tool-loop');
-    expect(resolveAgent(replay, { reasoningReplay: 'none' }).config.reasoningReplay).toBe('none');
+  it('passes a reasoning replay down, and refuses one it does not know', () => {
+    expect(resolveConfig({ ...CONFIG, reasoningReplay: 'tool-loop' }).config.reasoningReplay).toBe('tool-loop');
     // Unsaid, agent-core's own default ("all") applies in the loop.
-    expect(resolveAgent(DEFAULTS, {}).config.reasoningReplay).toBeUndefined();
-    const { warnings } = resolveAgent(DEFAULTS, { reasoningReplay: 'some' });
-    expect(warnings[0]).toMatch(/^agent: model\.reasoningReplay/);
+    expect(resolveConfig(CONFIG).config.reasoningReplay).toBeUndefined();
+    const { warnings } = resolveConfig({ ...CONFIG, reasoningReplay: 'some' });
+    expect(warnings[0]).toMatch(/^model\.reasoningReplay/);
   });
 
-  it('falls back to agent-core when nothing says anything', () => {
-    const { config } = resolveAgent(null, { baseUrl: 'http://a/v1', model: 'm' });
+  it('is agent-core’s own where the account has no config', () => {
+    const { config, remoteAgent, warnings } = resolveConfig(null);
     expect(config).toMatchObject({
+      baseUrl: '',
+      model: '',
       temperature: AGENT_DEFAULTS.temperature,
       maxTokens: AGENT_DEFAULTS.maxTokens,
       maxRetries: AGENT_DEFAULTS.maxRetries,
@@ -67,20 +64,21 @@ describe('resolveAgent', () => {
     });
     expect(config.requestTimeoutSeconds).toBeUndefined();
     expect(config.apiKey).toBe(NO_KEY);
+    expect(remoteAgent).toBe(false);
+    expect(warnings).toEqual([]);
   });
 
-  it('sends the default key only to the default endpoint', () => {
-    expect(resolveAgent(DEFAULTS, {}).config.apiKey).toBe('default-key');
-    expect(resolveAgent(DEFAULTS, { baseUrl: 'http://llm.local/v1/' }).config.apiKey).toBe('default-key');
-    expect(resolveAgent(DEFAULTS, { baseUrl: 'http://elsewhere/v1' }).config.apiKey).toBe(NO_KEY);
-    expect(resolveAgent(DEFAULTS, { baseUrl: 'http://elsewhere/v1', apiKey: 'own' }).config.apiKey).toBe('own');
+  it('sends the key to the config’s endpoint', () => {
+    expect(resolveConfig(CONFIG).config.apiKey).toBe('config-key');
+    expect(resolveConfig({ ...CONFIG, apiKey: null }).config.apiKey).toBe(NO_KEY);
   });
 
   it('never reaches for the environment’s key', () => {
     const before = process.env.OPENAI_API_KEY;
     process.env.OPENAI_API_KEY = 'instance-key';
     try {
-      expect(resolveAgent(null, { baseUrl: 'http://a/v1', model: 'm' }).config.apiKey).toBe(NO_KEY);
+      expect(resolveConfig({ baseUrl: 'http://a/v1', model: 'm' }).config.apiKey).toBe(NO_KEY);
+      expect(resolveConfig(null).config.apiKey).toBe(NO_KEY);
     } finally {
       if (before === undefined) delete process.env.OPENAI_API_KEY;
       else process.env.OPENAI_API_KEY = before;
@@ -88,49 +86,38 @@ describe('resolveAgent', () => {
   });
 
   it('drops a value the spec will not take, and says so', () => {
-    const { config, warnings } = resolveAgent(DEFAULTS, { temperature: 5 });
-    expect(config.temperature).toBe(0.4);
+    const { config, warnings } = resolveConfig({ ...CONFIG, temperature: 5 });
+    expect(config.temperature).toBe(AGENT_DEFAULTS.temperature);
     expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toMatch(/^agent: .*temperature/);
-  });
-});
-
-describe('resolveRemoteAgent', () => {
-  it('goes by the layer the model comes from', () => {
-    const remoteDefault = { model: 'triage', remoteAgent: true };
-    expect(resolveRemoteAgent(remoteDefault, { remoteAgent: null })).toBe(true);
-    expect(resolveRemoteAgent(remoteDefault, { model: 'qwen3', remoteAgent: false })).toBe(false);
-    expect(resolveRemoteAgent({ model: 'qwen3', remoteAgent: false }, { model: 'triage', remoteAgent: true })).toBe(
-      true,
-    );
-    expect(resolveRemoteAgent(null, {})).toBe(false);
+    expect(warnings[0]).toMatch(/temperature/);
+    expect(warnings[0]).not.toMatch(/^(agent|defaults):/);
   });
 
-  it('does not lend the defaults’ flag to an agent with a model of its own and no flag', () => {
-    expect(resolveRemoteAgent({ model: 'triage', remoteAgent: true }, { model: 'qwen3', remoteAgent: null })).toBe(
-      false,
-    );
-  });
-
-  it('is what resolveAgent hands back beside the config', () => {
-    expect(resolveAgent({ ...DEFAULTS, remoteAgent: true }, {}).remoteAgent).toBe(true);
-    expect(resolveAgent({ ...DEFAULTS, remoteAgent: true }, { model: 'qwen3', remoteAgent: false }).remoteAgent).toBe(
-      false,
-    );
-    expect(resolveAgent(DEFAULTS, {}).remoteAgent).toBe(false);
+  it('says whether the model is a remote agent, as the config does', () => {
+    expect(resolveConfig({ ...CONFIG, remoteAgent: true }).remoteAgent).toBe(true);
+    expect(resolveConfig({ ...CONFIG, remoteAgent: false }).remoteAgent).toBe(false);
+    expect(resolveConfig({ ...CONFIG, remoteAgent: null }).remoteAgent).toBe(false);
+    expect(resolveConfig(CONFIG).remoteAgent).toBe(false);
   });
 });
 
 describe('remoteAgentConfig', () => {
-  it('leaves a remote agent its own sampling and side work, and keeps the rest of the layers', () => {
-    const tuned = { ...DEFAULTS, reasoningEffort: 'high', reasoningReplay: 'tool-loop', maxToolIterations: 7 };
-    const { config: resolved } = resolveAgent(tuned, { model: 'triage', contextLength: 32768 });
+  it('leaves a remote agent its own sampling and side work, and keeps the rest of the config', () => {
+    const tuned = {
+      ...CONFIG,
+      model: 'triage',
+      contextLength: 32768,
+      reasoningEffort: 'high',
+      reasoningReplay: 'tool-loop',
+      maxToolIterations: 7,
+    };
+    const { config: resolved } = resolveConfig(tuned);
     const config = remoteAgentConfig(resolved);
     expect(config).toMatchObject({
       remoteAgent: true,
       baseUrl: 'http://llm.local/v1',
       model: 'triage',
-      apiKey: 'default-key',
+      apiKey: 'config-key',
       requestTimeoutSeconds: 120,
       maxRetries: 2,
       maxToolIterations: 7,
@@ -140,7 +127,7 @@ describe('remoteAgentConfig', () => {
     for (const field of ['temperature', 'maxTokens', 'reasoningEffort', 'reasoningReplay']) {
       expect(config).not.toHaveProperty(field);
     }
-    // The resolved agent is not written to: a local run of it is unchanged.
+    // The resolved config is not written to: a local run of it is unchanged.
     expect(resolved).toMatchObject({ temperature: 0.4, maxTokens: 2048, toolDiscovery: 'ondemand' });
   });
 });
@@ -155,18 +142,22 @@ describe('specLayer', () => {
 });
 
 describe('unrunnable', () => {
-  it('names what an agent resolves without', () => {
-    expect(unrunnable({ baseUrl: '', model: '' }, 'Worker')).toMatch(/^Worker has no endpoint and no model/);
-    expect(unrunnable({ baseUrl: 'http://a', model: '' }, 'Worker')).toMatch(/^Worker has no model/);
-    expect(unrunnable({ baseUrl: 'http://a', model: 'm' }, 'Worker')).toBeNull();
+  it('names what the AI config resolves without', () => {
+    expect(unrunnable({ baseUrl: '', model: '' })).toBe(
+      'The AI config has no endpoint and no model: set one in Settings → AI.',
+    );
+    expect(unrunnable({ baseUrl: 'http://a', model: ' ' })).toMatch(/^The AI config has no model:/);
+    expect(unrunnable({ baseUrl: '', model: 'm' })).toMatch(/^The AI config has no endpoint:/);
+    expect(unrunnable({ baseUrl: 'http://a', model: 'm' })).toBeNull();
   });
 });
 
 describe('keyFor', () => {
-  it('chooses a key for one endpoint as a run would', () => {
-    expect(keyFor('http://llm.local/v1', null, DEFAULTS)).toBe('default-key');
-    expect(keyFor('http://elsewhere/v1', null, DEFAULTS)).toBeNull();
-    expect(keyFor('http://elsewhere/v1', 'own', DEFAULTS)).toBe('own');
-    expect(keyFor('http://elsewhere/v1', null, null)).toBeNull();
+  it('sends the config’s key only to the config’s endpoint', () => {
+    expect(keyFor('http://llm.local/v1', CONFIG)).toBe('config-key');
+    expect(keyFor('http://llm.local/v1/', CONFIG)).toBe('config-key');
+    expect(keyFor('http://elsewhere/v1', CONFIG)).toBeNull();
+    expect(keyFor('http://llm.local/v1', { ...CONFIG, apiKey: null })).toBeNull();
+    expect(keyFor('http://llm.local/v1', null)).toBeNull();
   });
 });

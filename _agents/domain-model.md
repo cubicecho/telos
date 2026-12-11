@@ -16,13 +16,14 @@ todos in the lanes they are given, through the same API a person or an MCP clien
 ## Flow
 
 ```
-person / API key → todo in a lane → (lane has an agent, todo is ready) → claim → run
-  → agent replies → finishRun applies the outcome → todo moves on a route, or stays
+person / API key → todo in a lane → (lane has a prompt, todo is ready) → claim → run
+  → the model replies → finishRun applies the outcome → todo moves on a route, or stays
 ```
 
 The runner knows only the server's HTTP API; the server never knows how a runner works.
-An agent knows nothing of lanes: the lane decides which agent works its todos and where
-they go next.
+Every run uses the account's one AI config (the model, and what runs may reach). What a
+run is asked to do is its lane's prompt, appended to the account's base prompt; the lane
+also decides where its todos go next.
 
 ## Actors
 
@@ -65,19 +66,19 @@ rules `readyTodos` filters by):
 
 1. `running`: a run holds it.
 2. `waiting`: it is an umbrella; done when its pieces are.
-3. `parked`: nothing will work it where it is: no lane, hands off, no agent, or the agent
-   switched off.
+3. `parked`: nothing will work it where it is: no lane, hands off, or a lane with no
+   prompt.
 4. `handedBack`: more failed runs since it was touched than the lane's `maxAttempts`
    (`gaveUp`), or an `ok` run in this lane since it arrived and nowhere to send it
    (`finished`, **finished here**).
 5. `blocked`: it waits on an open dependency.
 6. `parked` again: the project does not run by itself (AI mode one lane, or follow and
    the todo not followed) and nobody asked for a run.
-7. `queued`: the lane's agent will start on it when there is room.
+7. `queued`: a run will start on it in its lane when there is room.
 
 Done todos are counted per lane, not listed. The activity page's `accountHandedBack` and
 the sidebar count are the `handedBack` todos, by the same rule. A todo whose last run
-failed with attempts left is not handed back: its agent tries again.
+failed with attempts left is not handed back: its lane tries again.
 
 ### Run
 
@@ -151,17 +152,16 @@ the site.
 
 - **Instance:** one telos installation. Its admin can switch AI off for everyone on it.
   Owner: `server/src/instance.ts`.
-- **Account:** you, and everything you own. It has its own AI switch, the agent
-  defaults new agents start from, its prompts, and the agent instructions every agent
-  is told first whichever project it works in (a person edits them in Settings, and
-  Reset goes back to the built-in default).
-  Owner: `users`, `db/src/prompt-seeds.ts`.
+- **Account:** you, and everything you own. It has its own AI switch, its AI config,
+  its prompts, and the base prompt every run is told first whichever project it works
+  in (a person edits it in Settings → Prompts, and Reset goes back to the built-in
+  default). Owner: `users`, `ai_configs`, `db/src/prompt-seeds.ts`.
 - **Project:** a set of lanes and the todos in them. It has its own AI mode (off, auto, one lane or follow),
   a description every agent working in it is given, a prompt (standing instructions to
   those agents, a person's only), and a new-todo lane.
   Owner: `projects`.
-- **Lane:** a column in a project. A lane can have an agent that works the todos in it,
-  routes that say where they go next, a WIP limit and max attempts.
+- **Lane:** a column in a project. A lane can have a prompt, which has the todos in it
+  worked, routes that say where they go next, a WIP limit and max attempts.
   Owner: `server/src/lanes.ts`.
 - **Done lane:** the one lane in a project where todos are complete. Moving a todo into
   it completes the todo, and moving it out reopens it. Owner: `lanes.isDone`.
@@ -170,15 +170,15 @@ the site.
   first open lane. Pieces of a todo split in this lane skip it and go on down its success
   route, unless that is the done lane. Owner: `projects.newTodoLaneId`,
   `findNewTodoLaneId`, `piecesLaneId`.
-- **Route:** where a todo goes when its lane's agent is done with it: the success route
+- **Route:** where a todo goes when its lane's run is done with it: the success route
   after a pass, the failure route after a fail. A lane can archive todos on success
   instead. With no route, the todo stays where it is. Owner: `lanes.onSuccessLaneId`,
   `lanes.onFailureLaneId`, `lanes.archiveOnSuccess`.
-- **WIP limit:** how many todos a lane's agent works at once. Owner: `lanes.wipLimit`.
+- **WIP limit:** how many todos a lane works at once. Owner: `lanes.wipLimit`.
 - **Run limit:** how many runs the whole instance works at once, across every runner, lane and
-  account; lanes' WIP limits apply under it. An admin sets it in Settings → Agents. Owner:
+  account; lanes' WIP limits apply under it. An admin sets it in Settings → AI. Owner:
   `instance_settings.runLimit` (default 2).
-- **Max attempts:** how many failed runs a lane's agent gets at a todo before it hands
+- **Max attempts:** how many failed runs a lane gets at a todo before it hands
   it back. Owner: `lanes.maxAttempts`.
 - **AI mode:** how far AI works a project. Off: not at all. Auto: the lanes' agents start
   on ready todos by themselves. One lane: a todo runs only when someone asks for a run,
@@ -222,16 +222,16 @@ the site.
 
 ### What agents make of a todo
 
-- **Queued:** its lane's agent will start on it when there is room.
+- **Queued:** a run will start on it in its lane when there is room.
   Owner: `workStates` in `server/src/ready.ts`.
 - **Running:** a run is working on it.
 - **Waiting:** it is an umbrella, and is done when its pieces are.
 - **Blocked:** it waits on an open dependency.
-- **Parked:** nothing will work on it where it is: its lane has no agent, AI or the
-  agent is switched off, it is hands off, or its project does not run by itself and nobody
+- **Parked:** nothing will work on it where it is: its lane has no prompt, AI is
+  switched off, it is hands off, or its project does not run by itself and nobody
   asked for a run.
-- **Handed back:** its lane's agent is done with it and it cannot move on without you:
-  the agent gave up after more failed runs than the lane's max attempts, or it finished
+- **Handed back:** its lane is done with it and it cannot move on without you:
+  its runs gave up after more failed runs than the lane's max attempts, or it finished
   and the lane has nowhere to send it. Owner: `aiStatus` `HANDED_BACK`, with `GAVE_UP` or
   `FINISHED`; the activity page's `accountHandedBack`.
 
@@ -248,37 +248,38 @@ the site.
 - **Artifact:** a file or link a run or an MCP client recorded making. It outlives its
   todo. Owner: `artifacts`.
 
-### Agents and runs
+### AI and runs
 
-- **AI switches:** the instance's, the account's, the project's and each agent's. Every
-  one above an agent must be on for it to run. Owner: `ai-gate.ts`, `readyTodos`.
-- **Agent:** a model with a prompt, the MCP servers it may use and the tools it may
-  call. A setting left blank uses the account's agent defaults. An agent knows nothing
-  of lanes: a lane is given an agent. Owner: `agents`, `server/src/agent-defaults.ts`.
+- **AI switches:** the instance's, the account's and the project's. Every one must be on
+  for a run. Owner: `ai-gate.ts`, `readyTodos`.
+- **AI config:** the account's one model setup, in Settings → AI: endpoint, model, key,
+  sampling and limits, the MCP servers runs may reach, and the door's tools runs have on.
+  A field left blank is agent-core's own default. Every run uses it.
+  Owner: `ai_configs`, `server/src/agents/ai-config.ts`, `resolveConfig` in
+  `runner/src/spec.ts`.
+- **Base prompt:** the top of every run's system prompt, the account's own or the
+  built-in default. A person's only. Owner: `users.basePrompt`, `DEFAULT_BASE_PROMPT`.
+- **Prompt:** what one kind of lane tells its runs to do, appended to the base prompt.
+  A lane picks one; a lane with none is not worked. Every account starts with Planner,
+  Reviewer and Worker, which a person may edit, delete or add to. A person's only.
+  Owner: `prompts`, `lanes.promptId`, `db/src/prompt-seeds.ts`.
 - **Remote agent:** a model that is a whole agent of its own, such as one of ai-router's:
   it runs its own loop and sampling on its server, and hands the tools it wants back to
-  the run. Picking one from an endpoint's list of models, for an agent or for the agent
-  defaults, makes that model a remote agent, and an agent that inherits the default model
-  inherits that too; an agent is named from its card when its name is blank. Its sampling,
-  thinking and how it picks its tools are then its server's. How many times it may hand
-  your tools back in one run is still yours to set.
-  Owner: `agents.remoteAgent`, `agent_defaults.remoteAgent`, `resolveRemoteAgent` and
-  `remoteAgentConfig` in `runner/src/spec.ts`.
-- **Prompt:** what one kind of agent is told to do, chosen by each agent. Every account
-  starts with Planner, Reviewer and Worker, which a person may edit, delete or add to.
-  A person's only.
-  Owner: `prompts`, `db/src/prompt-seeds.ts`.
-- **MCP server:** a tool server added to an account; each agent names the ones it may
-  use. Owner: `server/src/mcp-servers.ts`.
+  the run. Picking one from an endpoint's list of models in the AI config makes that
+  model a remote agent. Its sampling, thinking and how it picks its tools are then its
+  server's. How many times it may hand your tools back in one run is still yours to set.
+  Owner: `ai_configs.remoteAgent`, `remoteAgentConfig` in `runner/src/spec.ts`.
+- **MCP server:** a tool server added to an account; the AI config names the ones runs
+  may use (all of them, by default). Owner: `server/src/agents/mcp-servers.ts`.
 - **MCP client:** an assistant connected to telos with an API key, working in the
   projects and todos AI may see. Owner: `/mcp`, `server/src/door.ts`.
-- **Runner:** the program that starts runs: it takes ready todos and runs
-  their agents. Owner: `runner/`.
-- **Run:** one go by an agent at a todo, ending in a reply.
+- **Runner:** the program that starts runs: it takes ready todos and works them with
+  the AI config and their lane's prompt. Owner: `runner/`.
+- **Run:** one go at a todo, ending in a reply.
   Owner: `runs`, `server/src/resolvers/runs.ts`.
 - **Reply format:** the rules a run's reply is read by. They are not sent as a fixed
-  protocol: each seeded prompt asks for the shape its kind of agent is read in, and the
-  agent instructions hold the rest.
+  protocol: each seeded prompt asks for the shape its kind of lane is read in, and the
+  base prompt holds the rest.
   Owner: `readReply` in `runner/src/prompts.ts`, `verdictOf` in the runs resolvers.
 - **Outcome:** what a reply comes to: a verdict, a report, a refine or a split. A run
   that fails or breaks the reply format is an error, and counts as an attempt.
@@ -305,22 +306,22 @@ the site.
   renewing that. Owner: `server/src/resolvers/runs.ts`.
 - **Run token, run reach:** what a run's `/mcp` calls may touch: notes on its own todo,
   and the todos under it and those its runs made. Owner: `run-reach.ts`.
-- **What a run is handed:** a system prompt of four layers (the account's agent
-  instructions, the project's description, the project's prompt, the agent's prompt),
+- **What a run is handed:** a system prompt of four layers (the account's base prompt,
+  the project's description, the project's prompt, the lane's prompt),
   and its todo, with its last report, why it came back and its thread. Owner: `assignmentFor`, the runner's `Assignment` (the word
   retired by R5).
-- **Session:** a todo as an agent's MCP hooks see it, one per agent per todo; its runs
+- **Session:** a todo as the MCP hooks see it, one per todo; its runs, in every lane,
   are turns of it. Owner: `todo_sessions`.
 - **Change feed:** what changed in a project since a cursor. Owner: `changes(since:)`,
   `server/src/changes.ts`.
 - **Request:** still two things in the code: a run request (`runRequestedAt`) and the
-  agent form's Requests group. Owner: R4.
+  AI config form's Requests group. Owner: R4.
 
 ## Explain test
 
-A person keeps todos in the lanes of a project. A lane with an agent works each todo that
-is ready in it: the runner claims it and the agent gets an assignment, with the standing
-protocol. Its reply is one outcome, a ruling, a report, a refine or a split, and only
+A person keeps todos in the lanes of a project. A lane with a prompt works each todo that
+is ready in it: the runner claims it and runs the account's model on an assignment, its
+base prompt with the lane's prompt appended. Its reply is one outcome, a ruling, a report, a refine or a split, and only
 `finishRun` applies it to the todo, which then takes the lane's success or failure route,
 or becomes an umbrella that its pieces complete. The todo's history says when it arrived in its lane,
 and work since then is not repeated. People and API keys change todos directly within

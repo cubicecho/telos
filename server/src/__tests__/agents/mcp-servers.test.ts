@@ -11,9 +11,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { type Board, createBoard, FINISH, runnerClient } from '../board.ts';
 import { createClient, createTestDb, type TestClient, type TestDb } from '../helpers.ts';
 
-// The account's MCP servers: one row per server however many agents use it,
-// an agent naming the ones it may reach by slug, and the headers kept where
-// only the runner reads them. Every server is a URL: telos runs no stdio ones.
+// The account's MCP servers: one row per server, the AI config naming the ones
+// runs may reach by slug, and the headers kept where only the runner reads them. Every server is a URL: telos runs no stdio ones.
 
 let db: TestDb;
 let board: Board;
@@ -32,11 +31,9 @@ const LIST = `query {
 const SECRET = `mutation ($id: ID!, $kind: McpSecretKind!, $name: String!, $value: String) {
   setMcpServerSecret(id: $id, kind: $kind, name: $name, value: $value) { id headerNames }
 }`;
-const SET_AGENT = `mutation ($id: UUID!, $set: UpdateAgentInput!) {
-  updateAgent(set: $set, where: { id: { eq: $id } }) { id mcpServerSlugs }
-}`;
+const SET_CONFIG = `mutation ($values: AiConfigInput!) { setAiConfig(values: $values) { id mcpServerSlugs } }`;
 const CLAIM_SERVERS = `mutation ($todoId: ID!, $laneId: ID!) {
-  claimRun(todoId: $todoId, laneId: $laneId) { runId agent { mcpServers mcpNotices } }
+  claimRun(todoId: $todoId, laneId: $laneId) { runId ai { mcpServers mcpNotices } }
 }`;
 
 beforeEach(async () => {
@@ -50,16 +47,18 @@ async function addServer(slug: string, more: Record<string, unknown> = {}): Prom
   return (await board.person.expectOk(CREATE, { values })).createMcpServer.id;
 }
 
-/** What the runner is handed for a new todo in the board's agent lane. The run is ended, so the lane is free again. */
+/** What the runner is handed for a new todo in the board's worked lane. The run is ended, so the lane is free again. */
 async function claimed(): Promise<{ servers: Array<Record<string, unknown>>; notices: string[] }> {
   const todoId = await board.addTodo('Write it');
-  const { runId, agent } = (await runner.expectOk(CLAIM_SERVERS, { todoId, laneId: board.lanes[0].id })).claimRun;
+  const { runId, ai } = (await runner.expectOk(CLAIM_SERVERS, { todoId, laneId: board.lanes[0].id })).claimRun;
   await runner.expectOk(FINISH, { id: runId, result: { status: 'ERROR', error: 'model unreachable' } });
-  return { servers: JSON.parse(agent.mcpServers), notices: agent.mcpNotices };
+  return { servers: JSON.parse(ai.mcpServers), notices: ai.mcpNotices };
 }
 
 async function nameServers(slugs: string[] | null): Promise<void> {
-  await board.person.expectOk(SET_AGENT, { id: board.agentId, set: { mcpServerSlugs: slugs } });
+  await board.person.expectOk(SET_CONFIG, {
+    values: { baseUrl: 'http://llm.test/v1', model: 'tiny', mcpServerSlugs: slugs },
+  });
 }
 
 describe('the registry', () => {
@@ -169,7 +168,7 @@ describe('the registry', () => {
   });
 });
 
-describe("an agent's servers", () => {
+describe("the AI config's servers", () => {
   beforeEach(async () => {
     await addServer('zeta');
     await addServer('alpha', { hooks: [{ id: 'recall', on: 'beforeExchange', tool: 'recall' }] });
@@ -218,7 +217,7 @@ describe("an agent's servers", () => {
     await nameServers(['gone', 'zeta']);
     const { servers, notices } = await claimed();
     expect(servers.map((server) => server.id)).toEqual(['zeta']);
-    expect(notices).toEqual(['Worker names an MCP server "gone" that no longer exists, so it was left out.']);
+    expect(notices).toEqual(['The AI config names an MCP server "gone" that no longer exists, so it was left out.']);
 
     // Every slug gone is still a list: no servers, not all of them.
     await nameServers(['gone']);
@@ -241,14 +240,17 @@ describe("an agent's servers", () => {
     await nameServers(['zeta', 'alpha']);
     const [zeta] = await db.select().from(dbSchema.mcpServers).where(eq(dbSchema.mcpServers.slug, 'zeta'));
     await board.person.expectOk(UPDATE, { id: zeta.id, set: { slug: 'omega' } });
-    const [agent] = await db.select().from(dbSchema.agents).where(eq(dbSchema.agents.id, board.agentId));
-    expect(agent.mcpServerSlugs).toEqual(['omega', 'alpha']);
+    const [config] = await db.select().from(dbSchema.aiConfigs).where(eq(dbSchema.aiConfigs.userId, board.userId));
+    expect(config.mcpServerSlugs).toEqual(['omega', 'alpha']);
     expect((await claimed()).servers.map((server) => server.id)).toEqual(['alpha', 'omega']);
   });
 
-  it('must be null or a list of slugs', async () => {
-    const refused = await board.person.expectError(SET_AGENT, { id: board.agentId, set: { mcpServerSlugs: 'alpha' } });
-    expect(refused.code).toBe('BAD_USER_INPUT');
+  it('are null or a list of slugs', async () => {
+    // GraphQL takes a lone slug as a list of one; anything that is not a slug it refuses.
+    const lone = await board.person.expectOk(SET_CONFIG, { values: { mcpServerSlugs: 'alpha' } });
+    expect(lone.setAiConfig.mcpServerSlugs).toEqual(['alpha']);
+    const refused = await board.person.expectError(SET_CONFIG, { values: { mcpServerSlugs: [{ slug: 'alpha' }] } });
+    expect(refused.message).toMatch(/String/);
   });
 });
 
@@ -377,7 +379,8 @@ describe('the migrations', () => {
     await old.execute(agent('a@example.com', 'Only', ['files'], 2));
     await old.execute(agent('b@example.com', 'Theirs', ['files'], 3));
 
-    await migrateUpTo(old);
+    // Up to the AI config, while the agents still held their lists.
+    await migrateUpTo(old, '_ai_config');
 
     const servers = await old.execute(sql`
       SELECT u.email, s.slug, s.url, s.headers FROM mcp_servers s JOIN users u ON u.id = s.user_id

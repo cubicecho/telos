@@ -55,12 +55,12 @@ async function actorFor(headers: Record<string, string>): Promise<Actor> {
 }
 
 describe('runnerQueue', () => {
-  it('lists a todo waiting in a lane with an agent', async () => {
+  it('lists a todo waiting in a lane with a prompt', async () => {
     const todoId = await board.addTodo('Write it');
     expect(await queue()).toEqual([{ todoId, laneId: board.lanes[0].id, projectId: board.projectId }]);
   });
 
-  it('skips lanes with no agent', async () => {
+  it('skips lanes with no prompt', async () => {
     const todoId = await board.addTodo('Write it');
     await board.person.expectOk(`mutation ($id: ID!, $laneId: ID!) { moveTodo(id: $id, laneId: $laneId) { id } }`, {
       id: todoId,
@@ -122,7 +122,7 @@ describe('runnerQueue', () => {
 });
 
 describe('claimRun', () => {
-  it('hands the runner the agent, its secret, the brief and a run token', async () => {
+  it('hands the runner the AI config, its secret, the lane’s prompt, the brief and a run token', async () => {
     const todoId = await board.addTodo('Write it');
     await board.person.expectOk(
       `mutation ($id: UUID!) { updateTodo(set: { notes: "The brief.", acceptance: "It exists." }, where: { id: { eq: $id } }) { id } }`,
@@ -135,11 +135,15 @@ describe('claimRun', () => {
       `mutation ($id: UUID!) { updateProject(set: { description: "A test board.", prompt: "Keep artifacts in /srv/p." }, where: { id: { eq: $id } }) { id } }`,
       { id: board.projectId },
     );
-    await board.person.expectOk('mutation { setAgentInstructions(instructions: "Work runs on the homelab.") { id } }');
+    await board.person.expectOk('mutation { setBasePrompt(prompt: "Work runs on the homelab.") { id } }');
     const claimed = await claim(todoId);
-    expect(claimed.agent).toMatchObject({ name: 'Worker', apiKey: 'sk-secret', model: 'tiny', mcpServers: '[]' });
+    expect(claimed.ai).toMatchObject({
+      config: { baseUrl: 'http://llm.test/v1', model: 'tiny', apiKey: 'sk-secret' },
+      prompt: 'Do the work.',
+      mcpServers: '[]',
+    });
     expect(claimed.assignment).toMatchObject({
-      agentInstructions: 'Work runs on the homelab.',
+      basePrompt: 'Work runs on the homelab.',
       projectName: 'P',
       projectDescription: 'A test board.',
       projectPrompt: 'Keep artifacts in /srv/p.',
@@ -194,7 +198,7 @@ describe('a lane that reviews work', () => {
   beforeEach(async () => {
     await setLane(board.person, board.lanes[0].id, { onSuccessLaneId: board.lanes[1].id });
     await setLane(board.person, board.lanes[1].id, {
-      agentId: board.agentId,
+      promptId: board.promptId,
       onSuccessLaneId: board.lanes[2].id,
       onFailureLaneId: board.lanes[0].id,
     });
@@ -329,7 +333,7 @@ describe('finishRun', () => {
 
   it('hands the agent a todo comes back to the ruling that sent it back', async () => {
     await setLane(board.person, board.lanes[0].id, { onFailureLaneId: board.lanes[1].id });
-    await setLane(board.person, board.lanes[1].id, { agentId: board.agentId, onSuccessLaneId: board.lanes[0].id });
+    await setLane(board.person, board.lanes[1].id, { promptId: board.promptId, onSuccessLaneId: board.lanes[0].id });
     const todoId = await board.addTodo('Review it');
     const ruling = 'FAIL\n- The box is labelled: not met. src/search.tsx:4 has no label.';
     await finish((await claim(todoId)).runId, { status: 'OK', output: ruling });
@@ -870,13 +874,18 @@ describe('who may do what', () => {
   it('lets a run token act as the run’s agent, only while the run is live', async () => {
     const todoId = await board.addTodo('Write it');
     const { runId, token } = await claim(todoId);
-    // An agent nobody has switched tools on or off for has the run default.
+    // An AI config nobody has switched tools on or off in gives the run default.
     expect(await actorFor({ 'x-run-token': token })).toEqual({
       kind: 'agent',
       userId: board.userId,
       runId,
       toolsOff: runToolsOff(null),
     });
+    // The AI config's switches, read as the run calls.
+    await board.person.expectOk(
+      `mutation { setAiConfig(values: { baseUrl: "http://llm.test/v1", model: "tiny", toolsOff: ["todos"] }) { id } }`,
+    );
+    expect(await actorFor({ 'x-run-token': token })).toMatchObject({ toolsOff: runToolsOff(['todos']) });
     expect(await actorFor({ 'x-run-token': `${token}x` })).toMatchObject({ kind: 'anonymous' });
     await finish(runId, { status: 'OK', output: 'Wrote it.' });
     expect(await actorFor({ 'x-run-token': token })).toMatchObject({ kind: 'anonymous' });
@@ -923,13 +932,14 @@ describe('who may do what', () => {
     expect((await runner.expectError(`query { todos { id } }`)).code).toBe('UNAUTHENTICATED');
   });
 
-  it('never shows an agent’s secret through the generated schema', async () => {
-    const fields = await board.person.expectOk(`query { __type(name: "Agent") { fields { name } } }`);
+  it('never shows the AI config’s secret through the schema', async () => {
+    const fields = await board.person.expectOk(`query { __type(name: "AiConfig") { fields { name } } }`);
     const names = fields.__type.fields.map((field: { name: string }) => field.name);
     expect(names).not.toContain('apiKey');
     expect(names).toContain('hasApiKey');
-    const agents = await board.person.expectOk(`query { agents { hasApiKey } }`);
-    expect(agents.agents).toEqual([{ hasApiKey: true }]);
+    expect((await board.person.expectOk(`query { aiConfig { hasApiKey } }`)).aiConfig).toEqual({ hasApiKey: true });
+    // The table generates nothing a person could read it by.
+    expect((await board.person.expectError(`query { aiConfigs { apiKey } }`)).message).toMatch(/aiConfigs/);
   });
 
   it('refuses a success route into another project’s board', async () => {
@@ -1014,7 +1024,7 @@ describe('what a run shows as it goes, and leaves behind', () => {
 
   it('keeps the model, the prompt once, and what the run has spent as it goes', async () => {
     const todoId = await board.addTodo('Write it');
-    const { runId, agent } = await claim(todoId);
+    const { runId, ai } = await claim(todoId);
     await runner.expectOk(HEARTBEAT, {
       id: runId,
       prompt: { system: 'You are careful.', user: 'Write it.' },
@@ -1023,7 +1033,7 @@ describe('what a run shows as it goes, and leaves behind', () => {
     await runner.expectOk(HEARTBEAT, { id: runId, prompt: { system: 'Something else.', user: 'No.' } });
     let [row] = await runsOf(todoId);
     expect(row).toMatchObject({
-      model: agent.model,
+      model: ai.config.model,
       systemPrompt: 'You are careful.',
       userPrompt: 'Write it.',
       totalTokens: 120,

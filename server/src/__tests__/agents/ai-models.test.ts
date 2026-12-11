@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { type Board, createBoard } from '../board.ts';
 import { createClient, createTestDb, type TestDb } from '../helpers.ts';
 
-// Picking a model: the server asks the agent's endpoint what it serves.
+// Picking a model: the server asks an endpoint what it serves, with the key a run would send there.
 
 let endpoint: Server;
 let baseUrl: string;
@@ -57,14 +57,15 @@ beforeEach(async () => {
   lastAuth = undefined;
 });
 
-const MODELS = `query ($baseUrl: String!, $agentId: ID, $apiKey: String) {
-  agentModels(baseUrl: $baseUrl, agentId: $agentId, apiKey: $apiKey) { id contextLength }
+const MODELS = `query ($baseUrl: String!, $apiKey: String) {
+  aiModels(baseUrl: $baseUrl, apiKey: $apiKey) { id contextLength }
 }`;
+const SET = `mutation ($values: AiConfigInput!) { setAiConfig(values: $values) { baseUrl } }`;
 
-describe('agentModels', () => {
+describe('aiModels', () => {
   it('lists what the endpoint serves, sorted, once each', async () => {
-    const { agentModels } = await board.person.expectOk(MODELS, { baseUrl: `${baseUrl}/` });
-    expect(agentModels).toEqual([
+    const { aiModels } = await board.person.expectOk(MODELS, { baseUrl: `${baseUrl}/` });
+    expect(aiModels).toEqual([
       { id: 'alpha', contextLength: 8192 },
       { id: 'zeta', contextLength: null },
     ]);
@@ -73,22 +74,27 @@ describe('agentModels', () => {
 
   it("says which models are remote agents, with their cards' name and description", async () => {
     const CARDS = `query ($baseUrl: String!) {
-      agentModels(baseUrl: $baseUrl) { id contextLength name description remoteAgent }
+      aiModels(baseUrl: $baseUrl) { id contextLength name description remoteAgent }
     }`;
-    const { agentModels } = await board.person.expectOk(CARDS, { baseUrl: baseUrl.replace('/v1', '/router/v1') });
-    expect(agentModels).toEqual([
+    const { aiModels } = await board.person.expectOk(CARDS, { baseUrl: baseUrl.replace('/v1', '/router/v1') });
+    expect(aiModels).toEqual([
       { id: 'qwen3', contextLength: 8192, name: null, description: null, remoteAgent: false },
       { id: 'triage', contextLength: 32768, name: 'Triage', description: 'Sorts new issues', remoteAgent: true },
     ]);
   });
 
-  it("asks with the agent's stored key", async () => {
-    await board.person.expectOk(MODELS, { baseUrl, agentId: board.agentId });
+  it("asks with the AI config's stored key only at the config's endpoint", async () => {
+    // The board's config points elsewhere, so its key stays home.
+    await board.person.expectOk(MODELS, { baseUrl });
+    expect(lastAuth).toBeUndefined();
+    await board.person.expectOk(SET, { values: { baseUrl } });
+    await board.person.expectOk(MODELS, { baseUrl });
     expect(lastAuth).toBe('Bearer sk-secret');
   });
 
   it('asks with a key typed but not yet saved, over the stored one', async () => {
-    await board.person.expectOk(MODELS, { baseUrl, agentId: board.agentId, apiKey: ' sk-typed ' });
+    await board.person.expectOk(SET, { values: { baseUrl } });
+    await board.person.expectOk(MODELS, { baseUrl, apiKey: ' sk-typed ' });
     expect(lastAuth).toBe('Bearer sk-typed');
   });
 
@@ -100,10 +106,11 @@ describe('agentModels', () => {
     expect(odd.message).toMatch(/http:\/\/ or https:\/\//);
   });
 
-  it("will not use another person's agent, or answer an API key", async () => {
+  it("will not use another person's key, or answer an API key", async () => {
+    await board.person.expectOk(SET, { values: { baseUrl } });
     const other = await createBoard(db, 'other@example.com');
-    const theirs = await other.person.expectError(MODELS, { baseUrl, agentId: board.agentId });
-    expect(theirs.code).toBe('NOT_FOUND');
+    await other.person.expectOk(MODELS, { baseUrl });
+    expect(lastAuth).toBeUndefined();
     const key = createClient(db, board.userId, {
       ai: true,
       actor: { kind: 'apiKey', userId: board.userId, keyId: '00000000-0000-0000-0000-000000000000' },

@@ -3,31 +3,22 @@ import * as dbSchema from '@telos/db/schema';
 import { keyFor } from '@telos/runner/spec';
 import { and, eq } from 'drizzle-orm';
 import { extendSchema, type GraphQLSchema, parse } from 'graphql';
-import type {
-  AgentModel,
-  AgentResolvers,
-  McpServerResolvers,
-  MutationResolvers,
-  QueryResolvers,
-} from '../../__generated__/resolvers.ts';
+import type { AiModel, McpServerResolvers, MutationResolvers, QueryResolvers } from '../../__generated__/resolvers.ts';
 import { requireAi } from '../ai/gate.ts';
 import { requireAuth } from '../auth/resolvers.ts';
 import { McpProbeStatusEnum, McpSecretKindEnum, withEnums } from '../core/enums.ts';
 import { badInput, notFound } from '../core/errors.ts';
 import { attachResolvers } from '../graphql/attach-resolvers.ts';
 import { markRunnerSeen } from '../runs/runner-seen.ts';
-import { loadAgentDefaults } from './agent-defaults.ts';
+import { loadAiConfig } from './ai-config.ts';
 import { askProbe, finishProbe, type McpProbe, readProbe, takeProbes } from './mcp-probes.ts';
 import { runnerServer } from './mcp-servers.ts';
 
-// An agent's API key, which is write-only. The column is excluded from the
-// generated schema (build-schema.ts), so the only way in is this mutation and
-// the only way out is the runner's `claimRun`. A person can see whether one is
-// set, never what it is.
+// What a person sets the AI up with that is not the AI config itself: the models an endpoint offers, and
+// MCP servers' secrets and tests.
 //
-// An MCP server's headers are the same kind of thing, kept the same
-// way: `setMcpServerSecret` writes one, the runner reads them with the run it
-// claims, and a person sees their names.
+// An MCP server's headers are write-only, as the AI config's key is: `setMcpServerSecret` writes one, the
+// runner reads them with the run it claims, and a person sees their names.
 //
 // Applied only when the instance has AI on.
 
@@ -35,18 +26,13 @@ import { runnerServer } from './mcp-servers.ts';
 type AnyRow = any;
 
 const AGENTS_SDL = parse(`
-  extend type Agent {
-    "Whether an API key is stored for this agent. The key itself is never readable."
-    hasApiKey: Boolean!
-  }
-
   extend type McpServer {
     "The names of the headers stored for this server. Their values are never readable."
     headerNames: [String!]!
   }
 
   "A model an endpoint offers, as its \`/models\` lists it."
-  type AgentModel {
+  type AiModel {
     id: String!
     "How many tokens it takes in, when the endpoint says."
     contextLength: Int
@@ -103,18 +89,14 @@ const AGENTS_SDL = parse(`
     "The MCP server tests waiting to be made. The runner's only; taking them marks them taken."
     runnerProbes: [RunnerProbe!]!
     """
-    The models \`baseUrl\` offers, asked with the key a run would send there:
-    \`agentId\`'s own when one is given and it has one, else your default key
-    when \`baseUrl\` is your default endpoint. \`apiKey\` is a key typed but not
-    yet saved, and wins over both, so a form can list its models before it is
-    saved. For picking a model while setting an agent, or your defaults, up.
+    The models \`baseUrl\` offers, asked with the key a run would send there: your AI config's key when
+    \`baseUrl\` is its endpoint. \`apiKey\` is a key typed but not yet saved, and wins, so the form can
+    list its models before it is saved. For picking the AI config's model.
     """
-    agentModels(baseUrl: String!, agentId: ID, apiKey: String): [AgentModel!]!
+    aiModels(baseUrl: String!, apiKey: String): [AiModel!]!
   }
 
   extend type Mutation {
-    "Stores an agent's API key, or clears it with null."
-    setAgentApiKey(agentId: ID!, apiKey: String): Agent!
     "Stores one header of an MCP server, or removes it with a null value."
     setMcpServerSecret(id: ID!, kind: McpSecretKind!, name: String!, value: String): McpServer!
     "Asks the runner to connect to one of your MCP servers and list its tools. Read the answer with mcpProbe; the server keeps what was found."
@@ -184,11 +166,11 @@ function visibleServer(server: dbSchema.McpServer) {
  * agent), never the body, so the call says nothing about a URL beyond what it
  * lists.
  *
- * @param baseUrl The endpoint, as an agent's base URL.
+ * @param baseUrl The endpoint, as the AI config's base URL.
  * @param apiKey The bearer key, if any.
  * @returns The models, sorted by id.
  */
-export async function listModels(baseUrl: string, apiKey: string | null): Promise<AgentModel[]> {
+export async function listModels(baseUrl: string, apiKey: string | null): Promise<AiModel[]> {
   try {
     const models = await probeEndpoint(
       { baseUrl, ...(apiKey ? { apiKey } : {}), requestTimeoutSeconds: MODELS_TIMEOUT_MS / 1000 },
@@ -210,28 +192,17 @@ export async function listModels(baseUrl: string, apiKey: string | null): Promis
 
 export function applyAgentsExtension(schema: GraphQLSchema): GraphQLSchema {
   const extendedSchema = extendSchema(withEnums(schema, [McpSecretKindEnum, McpProbeStatusEnum]), AGENTS_SDL);
-  const agent: AgentResolvers = {};
   const mcpServer: McpServerResolvers = {};
   const mutations: MutationResolvers = {};
   const queries: QueryResolvers = {};
 
-  queries.agentModels = async (_parent, args, context) => {
-    // A person only: an agent or a key has no business making the server
+  queries.aiModels = async (_parent, args, context) => {
+    // A person only: a run or a key has no business making the server
     // fetch a URL of its choosing.
     const userId = await requireAi(context);
-    let own: string | null = null;
-    if (args.agentId) {
-      const [row] = await (context.db as AnyRow)
-        .select({ apiKey: dbSchema.agents.apiKey })
-        .from(dbSchema.agents)
-        .where(and(eq(dbSchema.agents.id, args.agentId), eq(dbSchema.agents.userId, userId)));
-      if (!row) throw notFound('Agent');
-      own = row.apiKey;
-    }
     const typed = args.apiKey?.trim();
     if (typed) return listModels(args.baseUrl, typed);
-    const defaults = await loadAgentDefaults(context.db, userId);
-    return listModels(args.baseUrl, keyFor(args.baseUrl, own, defaults));
+    return listModels(args.baseUrl, keyFor(args.baseUrl, await loadAiConfig(context.db, userId)));
   };
 
   queries.mcpProbe = async (_parent, args, context) => {
@@ -316,26 +287,5 @@ export function applyAgentsExtension(schema: GraphQLSchema): GraphQLSchema {
     });
   };
 
-  // The generated resolvers never select an excluded column, so ask.
-  agent.hasApiKey = async (parent, _args, context) => {
-    const [row] = await (context.db as AnyRow)
-      .select({ apiKey: dbSchema.agents.apiKey })
-      .from(dbSchema.agents)
-      .where(eq(dbSchema.agents.id, parent.id));
-    return !!row?.apiKey;
-  };
-
-  mutations.setAgentApiKey = async (_parent, args, context) => {
-    const userId = requireAuth(context);
-    const [row] = await (context.db as AnyRow)
-      .update(dbSchema.agents)
-      .set({ apiKey: args.apiKey?.trim() || null })
-      .where(and(eq(dbSchema.agents.id, args.agentId), eq(dbSchema.agents.userId, userId)))
-      .returning();
-    if (!row) throw notFound('Agent');
-    const { apiKey: _secret, ...visible } = row;
-    return visible;
-  };
-
-  return attachResolvers(extendedSchema, { Agent: agent, McpServer: mcpServer, Mutation: mutations, Query: queries });
+  return attachResolvers(extendedSchema, { McpServer: mcpServer, Mutation: mutations, Query: queries });
 }

@@ -12,8 +12,8 @@ import type {
   RunResultInput,
   RunUsageInput,
 } from '../../__generated__/resolvers.ts';
-import { agentInstructionsOf } from '../agents/instructions.ts';
-import { runnerAgent } from '../agents/mcp-servers.ts';
+import { basePromptOf } from '../agents/base-prompt.ts';
+import { runnerAi } from '../agents/mcp-servers.ts';
 import { requireAuth } from '../auth/resolvers.ts';
 import { findDoneLaneId, findNewTodoLaneId } from '../board/lanes.ts';
 import type { Actor, Context } from '../core/context.ts';
@@ -46,46 +46,30 @@ import { mintRunToken } from './tokens.ts';
 type AnyRow = any;
 
 const RUNS_SDL = parse(`
-  "A todo a lane's agent could start on now, and the lane."
+  "A todo a run could start on now, and the lane it would run in."
   type ReadyTodo {
     todoId: ID!
     laneId: ID!
     projectId: ID!
   }
 
-  "The agent a lane names, secret included. Only ever handed to the runner. Null inherits from \`defaults\`."
-  type RunnerAgent {
-    id: ID!
-    name: String!
-    baseUrl: String
-    model: String
-    "Whether its model is a remote agent, which runs its own loop and sampling. Null inherits from \`defaults\`."
-    remoteAgent: Boolean
-    apiKey: String
-    "The body of the agent's prompt: what it is told its job is, last in its system prompt. Null when it has none."
+  "What a run is worked with. Only ever handed to the runner."
+  type RunnerAi {
+    "The account's AI config, secret included. Null where it has set none."
+    config: RunnerAiConfig
+    "The body of the lane's prompt: what the run is told its job is, last in its system prompt. Null when it has none."
     prompt: String
-    temperature: Float
-    maxTokens: Int
-    contextLength: Int
-    maxToolIterations: Int
-    toolDiscovery: Boolean
-    toolSelectModel: String
-    reasoningEffort: String
-    reasoningReplay: String
-    requestTimeoutSeconds: Int
-    maxRetries: Int
-    "The account's MCP servers the agent reaches, in slug order, as JSON, secrets included."
+    "The account's MCP servers the config reaches, in slug order, as JSON, secrets included."
     mcpServers: String!
-    "What to say on the run about its servers: one line for each the agent names that is gone."
+    "What to say on the run about its servers: one line for each the config names that is gone."
     mcpNotices: [String!]!
-    "The account's defaults the agent inherits, key included. Null where the account has set none."
-    defaults: RunnerAgentDefaults
   }
 
-  "An account's agent defaults, secret included. Only ever handed to the runner."
-  type RunnerAgentDefaults {
+  "An account's AI config, secret included. Only ever handed to the runner. Null is agent-core's own."
+  type RunnerAiConfig {
     baseUrl: String
     model: String
+    "Whether its model is a remote agent, which runs its own loop and sampling."
     remoteAgent: Boolean
     apiKey: String
     temperature: Float
@@ -102,8 +86,8 @@ const RUNS_SDL = parse(`
 
   "Everything an agent is told about the todo it is working, and where."
   type RunAssignment {
-    "What every agent of the account is told first, whatever its prompt: the account's own, or the default."
-    agentInstructions: String!
+    "The account's base prompt, which every run is told first, before its lane's prompt: the account's own, or the default."
+    basePrompt: String!
     projectName: String!
     projectDescription: String
     "The project's standing instructions to every agent working its todos. Only a person writes them."
@@ -147,9 +131,9 @@ const RUNS_SDL = parse(`
     leaseExpiresAt: DateTime!
     "How many runs the todo had before this one: zero for its first."
     turn: Int!
-    "Whether no agent has worked the todo before: its hooks' session opens with this run."
+    "Whether no run has worked the todo before: its hooks' session opens with this run."
     opensSession: Boolean!
-    agent: RunnerAgent!
+    ai: RunnerAi!
     assignment: RunAssignment!
   }
 
@@ -235,12 +219,12 @@ const RUNS_SDL = parse(`
   }
 
   extend type Query {
-    "What lanes' agents could start on now, no more than the instance's run limit has room for. The runner's only."
+    "What runs could start on now, no more than the instance's run limit has room for. The runner's only."
     runnerQueue(limit: Int = 20): [ReadyTodo!]!
   }
 
   extend type Mutation {
-    "Starts a run of a ready todo by its lane's agent. Null when it is no longer ready. The runner's only."
+    "Starts a run of a ready todo in its lane. Null when it is no longer ready. The runner's only."
     claimRun(todoId: ID!, laneId: ID!): RunClaim
     "Keeps a run's lease. True means stop: somebody asked, or AI was switched off. The runner's only."
     heartbeatRun(id: ID!, events: [RunEventInput!], prompt: RunPromptInput, usage: RunUsageInput): Boolean!
@@ -378,7 +362,7 @@ async function assignmentFor(tx: AnyRow, todo: AnyRow, lane: AnyRow, project: An
     .orderBy(desc(dbSchema.todoEvents.at))
     .limit(1);
   const [owner] = await tx
-    .select({ agentInstructions: dbSchema.users.agentInstructions })
+    .select({ basePrompt: dbSchema.users.basePrompt })
     .from(dbSchema.users)
     .where(eq(dbSchema.users.id, project.userId));
 
@@ -400,7 +384,7 @@ async function assignmentFor(tx: AnyRow, todo: AnyRow, lane: AnyRow, project: An
     .limit(ASSIGNMENT_ARTIFACTS);
 
   return {
-    agentInstructions: agentInstructionsOf(owner?.agentInstructions),
+    basePrompt: basePromptOf(owner?.basePrompt),
     projectName: project.name,
     projectDescription: project.description,
     projectPrompt: project.prompt,
@@ -945,14 +929,13 @@ export function applyRunsExtension(schema: GraphQLSchema): GraphQLSchema {
 
         const [todo] = await tx.select().from(dbSchema.todos).where(eq(dbSchema.todos.id, args.todoId));
         const [project] = await tx.select().from(dbSchema.projects).where(eq(dbSchema.projects.id, todo.projectId));
-        const [agent] = await tx.select().from(dbSchema.agents).where(eq(dbSchema.agents.id, lane.agentId));
-        const handed = await runnerAgent(tx, agent);
+        const handed = await runnerAi(tx, lane);
         // Counted before this run is written. The todo is the session its
-        // agents' hooks file things under.
+        // runs' hooks file things under.
         const turn = await tx.$count(dbSchema.runs, eq(dbSchema.runs.todoId, todo.id));
         // Asked of the sessions and not of `turn`: retention prunes runs, and a
         // todo whose runs are gone has still had its session opened.
-        const opensSession = await openSession(tx, todo, agent.id);
+        const opensSession = await openSession(tx, todo);
         const [run] = await tx
           .insert(dbSchema.runs)
           .values({
@@ -960,7 +943,6 @@ export function applyRunsExtension(schema: GraphQLSchema): GraphQLSchema {
             projectId: todo.projectId,
             todoId: todo.id,
             laneId: lane.id,
-            agentId: agent.id,
             model: handed.resolvedModel,
             leaseExpiresAt: leaseFromNow(),
           })
@@ -975,7 +957,12 @@ export function applyRunsExtension(schema: GraphQLSchema): GraphQLSchema {
           leaseExpiresAt: run.leaseExpiresAt,
           turn,
           opensSession,
-          agent: handed,
+          ai: {
+            config: handed.config,
+            prompt: handed.prompt,
+            mcpServers: handed.mcpServers,
+            mcpNotices: handed.mcpNotices,
+          },
           assignment: await assignmentFor(tx, todo, lane, project),
         };
       });

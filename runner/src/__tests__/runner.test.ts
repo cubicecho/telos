@@ -64,8 +64,17 @@ beforeEach(async () => {
   board = await createBoard(db, 'owner@example.com');
   telosUrl = await serveTelos();
   llm = { url: await serveLlm(), script: () => ({ content: 'Done.' }) };
-  await db.update(dbSchema.agents).set({ baseUrl: llm.url }).where(eq(dbSchema.agents.id, board.agentId));
+  await setConfig({ baseUrl: llm.url });
 });
+
+/**
+ * Changes the account's AI config in place, as Settings would save it.
+ *
+ * @param set The columns to write.
+ */
+async function setConfig(set: Partial<typeof dbSchema.aiConfigs.$inferInsert>): Promise<void> {
+  await db.update(dbSchema.aiConfigs).set(set).where(eq(dbSchema.aiConfigs.userId, board.userId));
+}
 
 afterEach(async () => {
   await Promise.all(closers.splice(0).map((close) => close()));
@@ -85,8 +94,8 @@ interface TestServer {
 }
 
 /**
- * Makes these the account's MCP servers. The board's agent names none in
- * particular, so it reaches them all.
+ * Makes these the account's MCP servers. The board's AI config names none in
+ * particular, so runs reach them all.
  *
  * @param rows The servers.
  */
@@ -835,7 +844,7 @@ describe('the prefix a prompt cache keeps', () => {
     it(`is the same for two todos in one lane, byte for byte (${toolDiscovery ? 'on demand' : 'eager'})`, async () => {
       const desk = await serveTools('');
       await setServers([{ id: 'desk', name: 'Desk', url: desk.url }]);
-      await db.update(dbSchema.agents).set({ toolDiscovery }).where(eq(dbSchema.agents.id, board.agentId));
+      await setConfig({ toolDiscovery });
 
       const [first, second] = await firstRequests(['Add a search box', 'Fix the export, which drops rows']);
 
@@ -850,7 +859,7 @@ describe('the prefix a prompt cache keeps', () => {
   it('adds a tool loaded on demand at the end, in the order it was loaded', async () => {
     const desk = await serveTools('');
     await setServers([{ id: 'desk', name: 'Desk', url: desk.url }]);
-    await db.update(dbSchema.agents).set({ toolDiscovery: true }).where(eq(dbSchema.agents.id, board.agentId));
+    await setConfig({ toolDiscovery: true });
     const declared: string[][] = [];
     llm.script = (_messages, tools) => {
       declared.push(tools.map((tool) => tool.function.name));
@@ -898,8 +907,8 @@ describe('the thinking a model is sent back', () => {
     expect((await replayed())?.reasoning_content).toBe('Check memory first.');
   });
 
-  it('stays out of the request when the agent says never', async () => {
-    await db.update(dbSchema.agents).set({ reasoningReplay: 'none' }).where(eq(dbSchema.agents.id, board.agentId));
+  it('stays out of the request when the AI config says never', async () => {
+    await setConfig({ reasoningReplay: 'none' });
     const message = await replayed();
     expect(message).toBeDefined();
     expect(message).not.toHaveProperty('reasoning_content');
@@ -910,17 +919,14 @@ describe('a remote agent', () => {
   it('is sent none of the sampling it runs itself, and every tool up front, with nothing picked first', async () => {
     const desk = await serveTools('');
     await setServers([{ id: 'desk', name: 'Desk', url: desk.url }]);
-    await db
-      .update(dbSchema.agents)
-      .set({
-        remoteAgent: true,
-        temperature: 0.2,
-        maxTokens: 512,
-        reasoningEffort: 'high',
-        toolDiscovery: true,
-        toolSelectModel: 'tiny',
-      })
-      .where(eq(dbSchema.agents.id, board.agentId));
+    await setConfig({
+      remoteAgent: true,
+      temperature: 0.2,
+      maxTokens: 512,
+      reasoningEffort: 'high',
+      toolDiscovery: true,
+      toolSelectModel: 'tiny',
+    });
     const bodies: Array<Record<string, unknown>> = [];
     llm.script = (_messages, _tools, body) => {
       bodies.push(body);
@@ -950,7 +956,7 @@ describe('a remote agent', () => {
   });
 
   it('keeps what the remote agent’s own loop says it made', async () => {
-    await db.update(dbSchema.agents).set({ remoteAgent: true }).where(eq(dbSchema.agents.id, board.agentId));
+    await setConfig({ remoteAgent: true });
     const made = (seq: number, source?: 'detected'): RunEvent => ({
       kind: 'artifact',
       runId: 'remote-run',
@@ -993,21 +999,8 @@ describe('a remote agent', () => {
     return bodies[0];
   }
 
-  /** Makes the account's default model a remote agent, at the scripted endpoint. */
-  async function remoteDefault(): Promise<void> {
-    const remote = { baseUrl: llm.url, model: 'triage', remoteAgent: true, temperature: 0.2, maxTokens: 512 };
-    await db
-      .insert(dbSchema.agentDefaults)
-      .values({ userId: board.userId, ...remote })
-      .onConflictDoUpdate({ target: dbSchema.agentDefaults.userId, set: remote });
-  }
-
-  it('is what an agent runs that inherits a remote default', async () => {
-    await remoteDefault();
-    await db
-      .update(dbSchema.agents)
-      .set({ baseUrl: null, model: null, remoteAgent: null })
-      .where(eq(dbSchema.agents.id, board.agentId));
+  it('is what a run is when the AI config says its model is one', async () => {
+    await setConfig({ model: 'triage', remoteAgent: true, temperature: 0.2, maxTokens: 512 });
 
     const body = await firstRequest();
 
@@ -1017,12 +1010,8 @@ describe('a remote agent', () => {
     expect(body.agent_core).toMatchObject({ progress: true });
   });
 
-  it('is not what an agent runs that picked a model of its own over a remote default', async () => {
-    await remoteDefault();
-    await db
-      .update(dbSchema.agents)
-      .set({ model: 'tiny', remoteAgent: false })
-      .where(eq(dbSchema.agents.id, board.agentId));
+  it('is not what a run is when the AI config says its model is not one', async () => {
+    await setConfig({ model: 'tiny', remoteAgent: false, temperature: 0.2, maxTokens: 512 });
 
     const body = await firstRequest();
 
@@ -1065,7 +1054,7 @@ describe('testing an MCP server', () => {
 describe('a deleted todo’s session', () => {
   const PURGE = `mutation ($id: UUID!) { deleteTodo(where: { id: { eq: $id } }, hard: true) { id } }`;
 
-  /** A todo the agent has worked, then deleted for good, its agent's server hooked to hear of it. */
+  /** A todo a run has worked, then deleted for good, the AI config's server hooked to hear of it. */
   async function deletedTodo(url: string): Promise<string> {
     await setServers([
       {
@@ -1131,14 +1120,11 @@ describe('a hook bound to beforeCompact', () => {
   });
 });
 
-describe('a server the agent names that is gone', () => {
+describe('a server the AI config names that is gone', () => {
   it('is said on the run, which uses the rest', async () => {
     const desk = await serveTools('');
     await setServers([{ id: 'desk', name: 'Desk', url: desk.url }]);
-    await db
-      .update(dbSchema.agents)
-      .set({ mcpServerSlugs: ['desk', 'gone'] })
-      .where(eq(dbSchema.agents.id, board.agentId));
+    await setConfig({ mcpServerSlugs: ['desk', 'gone'] });
     const todoId = await board.addTodo('Write it');
     let offered: string[] = [];
     llm.script = (_messages, tools) => {
@@ -1152,6 +1138,24 @@ describe('a server the agent names that is gone', () => {
     const notices = run.events.filter((event: dbSchema.RunEvent) => event.kind === 'notice');
     expect(notices).toEqual([expect.objectContaining({ text: expect.stringMatching(/"gone".*no longer exists/) })]);
     expect(offered).toContain('desk__recall');
+  });
+});
+
+describe('an account with no AI config', () => {
+  it('fails the run, saying where to set one, and never calls a model', async () => {
+    await db.delete(dbSchema.aiConfigs).where(eq(dbSchema.aiConfigs.userId, board.userId));
+    let called = false;
+    llm.script = () => {
+      called = true;
+      return { content: 'Done.' };
+    };
+    const todoId = await board.addTodo('Write it');
+    await cycle();
+
+    const [run] = await runsOf(todoId);
+    expect(run.status).toBe('error');
+    expect(run.error).toContain('The AI config has no endpoint and no model: set one in Settings → AI.');
+    expect(called).toBe(false);
   });
 });
 

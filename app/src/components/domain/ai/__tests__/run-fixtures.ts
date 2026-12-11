@@ -17,7 +17,6 @@ export function run(id: string, status: string, extra: Record<string, unknown> =
     startedAt: '2026-09-24T10:00:00.000Z',
     finishedAt: status === 'running' ? null : '2026-09-24T10:01:00.000Z',
     cancelRequestedAt: null,
-    agent: { __typename: 'Agent', id: 'a1', name: 'Reviewer' },
     lane: { __typename: 'Lane', id: 'l1', name: 'Review' },
     todo: { __typename: 'Todo', id: 't1', title: 'Write it' },
     ...extra,

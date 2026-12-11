@@ -81,8 +81,8 @@ at once. The owner may also have switched some of the tools above off for your k
 in which case they are not listed to you. When something needs one of those, say what
 and why, and leave it to the person.
 
-The lanes' agents still do the board's work. Moving a todo past a lane with an agent,
-or completing it, skips what that agent would have checked: do it when you were asked to, not
+Lanes with a prompt still do the board's work. Moving a todo past one of them, or
+completing it, skips what that lane's run would have checked: do it when you were asked to, not
 to hurry the board along.
 
 ## Start here
@@ -135,7 +135,7 @@ export const PROMPTS: readonly Prompt[] = [
    instead, and wait for them.
 3. With a board, read its lanes in order with \`lanes\`. The request lands in the lane
    the project sends new todos to, or else its first open lane, so check what that lane
-   is: if it has no agent, nothing will happen until someone moves the todo on. Whether the agents run by themselves is the owner's
+   is: if it has no prompt, nothing will happen until someone moves the todo on. Whether the lanes run by themselves is the owner's
    setting; \`run_todo\` asks for one run when they do not.
 4. \`submit_request\`. Put the work in whole, in \`brief\`: what is wanted, where it lives,
    what must not change. Put how anyone could tell it was done in \`acceptance\`, as checks
@@ -191,7 +191,7 @@ carry the agents' reports and verdicts.`,
 3. For each open todo that is not blocked, call \`request\` and read its thread and history,
    newest first; \`runs\` and \`run_events\` say what its agents tried. It is stuck if an
    agent's last verdict was FAIL, if its reports say it could not be done, if it has
-   failed in a lane more than once, or if it sits in a lane with no agent. Say why,
+   failed in a lane more than once, or if it sits in a lane with no prompt. Say why,
    from what the thread, history and runs say, rather than that it is.
 4. Blocked todos are queued, not stuck, unless what blocks them will never be done
    (\`blockers\` lists them). Say so when that is the case.
@@ -199,7 +199,7 @@ carry the agents' reports and verdicts.`,
    - \`add_todo_note\` then \`retry_todo\`: the todo is right and the agent went wrong, and
      you can tell the next one why.
    - \`update_todo\`: what it asks for is unclear or wrong. Then \`retry_todo\`.
-   - \`move_todo\`: it is in the wrong lane, or waits in a lane with no agent.
+   - \`move_todo\`: it is in the wrong lane, or waits in a lane with no prompt.
    - \`set_todo_dependencies\`: it waits on something it should not, or should wait on
      something it does not.
    - \`cancel_request\` or \`archive_todo\`: nobody wants it any more.

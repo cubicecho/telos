@@ -2,20 +2,22 @@ import * as dbSchema from '@telos/db/schema';
 import { eq } from 'drizzle-orm';
 import { createClient, createUser, type TestClient, type TestDb } from './helpers.ts';
 
-// A board wired for agents, for the runner's tests: a user with AI on, a
-// project with AI and auto-run on, and its first lane given an agent whose
-// success route is Done. Everything goes through the API a person would use,
-// so the setup itself exercises the generated agent and lane writes.
+// A board wired for runs, for the runner's tests: a user with AI on and an AI
+// config, a project with AI and auto-run on, and its first lane given a prompt
+// and a success route to Done. Everything goes through the API a person would
+// use, so the setup itself exercises the AI config and the generated prompt and
+// lane writes.
 
 export interface Board {
   userId: string;
   /** The board's person, signed in, on an instance with AI on. */
   person: TestClient;
   projectId: string;
-  /** To do (with the agent), In progress, Done. */
+  /** To do (with the prompt), In progress, Done. */
   lanes: Array<{ id: string; name: string; isDone: boolean }>;
-  agentId: string;
-  /** Adds a todo to the agent's lane. */
+  /** The first lane's prompt. */
+  promptId: string;
+  /** Adds a todo to the first lane. */
   addTodo: (title: string) => Promise<string>;
 }
 
@@ -25,7 +27,7 @@ export function runnerClient(db: TestDb): TestClient {
 }
 
 /**
- * Builds a board with one lane that has an agent.
+ * Builds a board with one lane that has a prompt.
  *
  * @param db The test database.
  * @param email The board owner's address.
@@ -49,15 +51,12 @@ export async function createBoard(db: TestDb, email: string): Promise<Board> {
       { projectId },
     )
   ).lanes;
-  const agentId = (
-    await person.expectOk(
-      `mutation { createAgent(values: { name: "Worker", baseUrl: "http://llm.test/v1", model: "tiny" }) { id } }`,
-    )
-  ).createAgent.id;
-  await person.expectOk(`mutation ($id: ID!) { setAgentApiKey(agentId: $id, apiKey: "sk-secret") { id } }`, {
-    id: agentId,
-  });
-  await setLane(person, lanes[0].id, { agentId, onSuccessLaneId: lanes[2].id });
+  await person.expectOk(`mutation { setAiConfig(values: { baseUrl: "http://llm.test/v1", model: "tiny" }) { id } }`);
+  await person.expectOk(`mutation { setAiConfigApiKey(apiKey: "sk-secret") { id } }`);
+  const promptId = (
+    await person.expectOk(`mutation { createPrompt(values: { name: "Worker", body: "Do the work." }) { id } }`)
+  ).createPrompt.id;
+  await setLane(person, lanes[0].id, { promptId, onSuccessLaneId: lanes[2].id });
 
   const addTodo = async (title: string) =>
     (
@@ -67,11 +66,11 @@ export async function createBoard(db: TestDb, email: string): Promise<Board> {
       )
     ).createTodo.id as string;
 
-  return { userId, person, projectId, lanes, agentId, addTodo };
+  return { userId, person, projectId, lanes, promptId, addTodo };
 }
 
 /**
- * Changes a lane's agent and routes as its person.
+ * Changes a lane's prompt and routes as its person.
  *
  * @param person The lane's owner.
  * @param id The lane.
@@ -95,8 +94,8 @@ export const QUEUE = `query { runnerQueue { todoId laneId projectId } }`;
 export const CLAIM = `mutation ($todoId: ID!, $laneId: ID!) {
   claimRun(todoId: $todoId, laneId: $laneId) {
     runId todoId token leaseExpiresAt
-    agent { id name baseUrl model apiKey prompt maxToolIterations mcpServers }
-    assignment { agentInstructions projectName projectDescription projectPrompt laneName title brief acceptance report why notes reviews ruling artifacts { location action title } }
+    ai { config { baseUrl model apiKey maxToolIterations } prompt mcpServers }
+    assignment { basePrompt projectName projectDescription projectPrompt laneName title brief acceptance report why notes reviews ruling artifacts { location action title } }
   }
 }`;
 export const HEARTBEAT = `mutation ($id: ID!, $events: [RunEventInput!], $prompt: RunPromptInput, $usage: RunUsageInput) {

@@ -1,12 +1,12 @@
 import * as dbSchema from '@telos/db/schema';
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { DELETED_AGENT } from '../../ai/account-activity.ts';
+import { NO_MODEL } from '../../ai/account-activity.ts';
 import { type Board, CLAIM, createBoard, FINISH, runnerClient, SET_AI_MODE, setLane } from '../board.ts';
 import { createClient, createTestDb, type TestClient, type TestDb } from '../helpers.ts';
 
 // An account's activity across its projects: what its runs spent, by project
-// and by agent, and which todos wait on a person because of how a run went.
+// and by model, and which todos wait on a person because of how a run went.
 
 let db: TestDb;
 let board: Board;
@@ -20,7 +20,7 @@ const SPEND = `query ($since: DateTime!) {
     since keptSince retentionDays
     total { ${LINE} }
     byProject { ${LINE} }
-    byAgent { ${LINE} }
+    byModel { ${LINE} }
   }
 }`;
 const HANDED_BACK = `query {
@@ -51,10 +51,10 @@ async function runOnce(todoId: string, result: Record<string, unknown>): Promise
   return runId;
 }
 
-/** A second project of the board's account, with a lane of its own worked by a second agent. */
+/** A second project of the board's account, with a lane of its own worked with a second prompt. */
 async function secondProject(): Promise<{
   projectId: string;
-  agentId: string;
+  laneId: string;
   addTodo: (title: string) => Promise<string>;
 }> {
   const { person } = board;
@@ -72,12 +72,10 @@ async function secondProject(): Promise<{
       { projectId },
     )
   ).lanes;
-  const agentId = (
-    await person.expectOk(
-      `mutation { createAgent(values: { name: "Reviewer", baseUrl: "http://llm.test/v1", model: "tiny" }) { id } }`,
-    )
-  ).createAgent.id;
-  await setLane(person, lanes[0].id, { agentId, onSuccessLaneId: lanes[2].id });
+  const promptId = (
+    await person.expectOk(`mutation { createPrompt(values: { name: "Reviewer", body: "Review it." }) { id } }`)
+  ).createPrompt.id;
+  await setLane(person, lanes[0].id, { promptId, onSuccessLaneId: lanes[2].id });
   const addTodo = async (title: string) =>
     (
       await person.expectOk(
@@ -85,7 +83,7 @@ async function secondProject(): Promise<{
         { projectId, title },
       )
     ).createTodo.id as string;
-  return { projectId, agentId, addTodo };
+  return { projectId, laneId: lanes[0].id, addTodo };
 }
 
 async function spend(since: string = ago(30), client: TestClient = board.person) {
@@ -97,13 +95,13 @@ async function handedBack(client: TestClient = board.person): Promise<any[]> {
   return (await client.expectOk(HANDED_BACK)).accountHandedBack;
 }
 
-/** Has a lane's agent give a todo up after its first failure. */
+/** Has a lane give a todo up after its first failure. */
 async function giveUpAtOnce(client: TestClient, laneId: string): Promise<void> {
   await setLane(client, laneId, { maxAttempts: 0 });
 }
 
 describe('accountSpend', () => {
-  it('is all zeroes for an account whose agents have done nothing', async () => {
+  it('is all zeroes for an account whose runs have done nothing', async () => {
     const read = await spend();
     expect(read.total).toEqual({
       id: null,
@@ -114,13 +112,17 @@ describe('accountSpend', () => {
       totalTokens: 0,
     });
     expect(read.byProject).toEqual([]);
-    expect(read.byAgent).toEqual([]);
+    expect(read.byModel).toEqual([]);
   });
 
-  it('adds up every project’s runs, by project and by agent, the most spent first', async () => {
+  it('adds up every project’s runs, by project and by the model each ran on, the most spent first', async () => {
     const second = await secondProject();
     const first = await board.addTodo('Write it');
     await runOnce(first, { status: 'OK', output: 'Wrote it.', promptTokens: 5, completionTokens: 2, totalTokens: 7 });
+    // A run records the model it ran on, so changing the config later moves nothing already spent.
+    await board.person.expectOk(
+      `mutation { setAiConfig(values: { baseUrl: "http://llm.test/v1", model: "big" }) { id } }`,
+    );
     const other = await second.addTodo('Review it');
     await runOnce(other, { status: 'OK', output: 'Fine.', promptTokens: 80, completionTokens: 20, totalTokens: 100 });
     await runOnce(await second.addTodo('And this'), { status: 'ERROR', error: 'No.', totalTokens: 3 });
@@ -132,9 +134,9 @@ describe('accountSpend', () => {
       { id: second.projectId, name: 'Q', runs: 2, totalTokens: 103 },
       { id: board.projectId, name: 'P', runs: 1, totalTokens: 7 },
     ]);
-    expect(read.byAgent).toMatchObject([
-      { id: second.agentId, name: 'Reviewer', runs: 2, totalTokens: 103 },
-      { id: board.agentId, name: 'Worker', runs: 1, totalTokens: 7 },
+    expect(read.byModel).toMatchObject([
+      { id: null, name: 'big', runs: 2, totalTokens: 103 },
+      { id: null, name: 'tiny', runs: 1, totalTokens: 7 },
     ]);
   });
 
@@ -150,12 +152,11 @@ describe('accountSpend', () => {
     expect((await spend(ago(60))).total).toMatchObject({ runs: 2, totalTokens: 13 });
   });
 
-  it('files the runs of a deleted agent under a line of their own', async () => {
-    await runOnce(await board.addTodo('Write it'), { status: 'OK', output: 'Wrote it.', totalTokens: 7 });
-    await setLane(board.person, board.lanes[0].id, { agentId: null });
-    await db.delete(dbSchema.agents).where(eq(dbSchema.agents.id, board.agentId));
+  it('files the runs that named no model under a line of their own', async () => {
+    await db.delete(dbSchema.aiConfigs).where(eq(dbSchema.aiConfigs.userId, board.userId));
+    await runOnce(await board.addTodo('Write it'), { status: 'ERROR', error: 'No model.', totalTokens: 7 });
 
-    expect((await spend()).byAgent).toMatchObject([{ id: null, name: DELETED_AGENT, runs: 1, totalTokens: 7 }]);
+    expect((await spend()).byModel).toMatchObject([{ id: null, name: NO_MODEL, runs: 1, totalTokens: 7 }]);
   });
 
   it('says where the window really starts once retention keeps less than was asked for', async () => {
@@ -180,7 +181,7 @@ describe('accountSpend', () => {
     const read = await spend();
     expect(read.total).toMatchObject({ runs: 1, totalTokens: 4 });
     expect(read.byProject.map((line: { id: string }) => line.id)).toEqual([board.projectId]);
-    expect(read.byAgent.map((line: { id: string }) => line.id)).toEqual([board.agentId]);
+    expect(read.byModel.map((line: { name: string }) => line.name)).toEqual(['tiny']);
   });
 
   it('is a person’s: not there for a key, nor with AI off for the account or the instance', async () => {
@@ -241,7 +242,7 @@ describe('accountHandedBack', () => {
     // The work lane hands on to a reviewer, who sends what fails back to it.
     await setLane(board.person, board.lanes[0].id, { onSuccessLaneId: board.lanes[1].id });
     await setLane(board.person, board.lanes[1].id, {
-      agentId: board.agentId,
+      promptId: board.promptId,
       onSuccessLaneId: board.lanes[2].id,
       onFailureLaneId: board.lanes[0].id,
     });
@@ -267,8 +268,7 @@ describe('accountHandedBack', () => {
 
   it('gathers them across projects, the latest run first', async () => {
     const second = await secondProject();
-    const secondLane = (await db.select().from(dbSchema.lanes).where(eq(dbSchema.lanes.agentId, second.agentId)))[0];
-    await giveUpAtOnce(board.person, secondLane.id);
+    await giveUpAtOnce(board.person, second.laneId);
     const first = await board.addTodo('Write it');
     await runOnce(first, { status: 'ERROR', error: 'No.' });
     const other = await second.addTodo('Review it');

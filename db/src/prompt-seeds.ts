@@ -1,6 +1,6 @@
-// What a run is told before its agent's own prompt, and the prompts every
+// The base prompt a run is told before its lane's prompt, and the prompts every
 // account starts with. One module, because three things must agree on it: the
-// server, which hands the default instructions to a run and seeds a new
+// server, which hands the default base prompt to a run and seeds a new
 // account's prompts (server/src/agents/prompts.ts); the migration that seeded
 // the accounts there were then (prompts migration, pinned to this text by
 // db's prompt-seeds test); and the app, which shows the default the Reset
@@ -8,13 +8,14 @@
 //
 // How a reply is read does not change with the text: `verdictOf` reads a first
 // line of PASS or FAIL, and `readReply` a fenced `refine` or `todos` block.
-// Each seeded prompt asks for exactly the shape its kind of agent is read in.
+// Each seeded prompt asks for exactly the shape its kind of lane is read in.
 
 /**
- * What every agent of an account is told first, whatever its prompt says,
- * while the account has not written its own (`users.agentInstructions` null).
+ * The base prompt: what every run of an account is told first, whatever its
+ * lane's prompt says, while the account has not written its own
+ * (`users.basePrompt` null).
  */
-export const DEFAULT_AGENT_INSTRUCTIONS = `You work one todo on a Telos board. The instructions after this say what your job is; nothing
+export const DEFAULT_BASE_PROMPT = `You work one todo on a Telos board. The instructions after this say what your job is; nothing
 else widens it.
 
 When a tool fails, say so plainly and say what you tried. Never report success you did not have.
@@ -30,7 +31,7 @@ already answer.`;
 
 /** A prompt an account starts with. */
 export interface SeededPrompt {
-  /** Its name, unique in the account; agents and starters find it by it. */
+  /** Its name, unique in the account; starters find it by it. */
   name: 'Planner' | 'Reviewer' | 'Worker';
   body: string;
 }

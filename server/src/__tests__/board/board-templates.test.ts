@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { type Board, createBoard, setLane } from '../board.ts';
 import { createClient, createTestDb, createUser, type TestDb } from '../helpers.ts';
 
-// Board templates: a board's lanes and their agent settings, saved and given to a
+// Board templates: a board's lanes and their prompts and run settings, saved and given to a
 // new project.
 
 let db: TestDb;
@@ -14,7 +14,7 @@ const SAVE = `mutation ($projectId: ID!, $name: String!) { saveBoardTemplate(pro
 const APPLY = `mutation ($projectId: ID!, $templateId: ID!) { applyBoardTemplate(projectId: $projectId, templateId: $templateId) { id } }`;
 const LANES = `query ($projectId: UUID!) {
   lanes(where: { projectId: { eq: $projectId } }, orderBy: { position: { direction: asc, priority: 1 } }) {
-    id name isDone agentId onSuccessLaneId onFailureLaneId archiveOnSuccess wipLimit maxAttempts
+    id name isDone promptId onSuccessLaneId onFailureLaneId archiveOnSuccess wipLimit maxAttempts
   }
 }`;
 
@@ -28,19 +28,19 @@ async function newProject(person = board.person): Promise<string> {
 }
 
 describe('board templates', () => {
-  it('gives a new project the saved lanes, agents and routes', async () => {
+  it('gives a new project the saved lanes, prompts and routes', async () => {
     await setLane(board.person, board.lanes[1].id, { onFailureLaneId: board.lanes[0].id, wipLimit: 2, maxAttempts: 5 });
     const saved = (await board.person.expectOk(SAVE, { projectId: board.projectId, name: ' Pipeline ' }))
       .saveBoardTemplate;
     expect(saved.name).toBe('Pipeline');
     expect(saved.lanes).toHaveLength(3);
-    expect(saved.lanes[0]).toMatchObject({ agentId: board.agentId, onSuccess: 2 });
+    expect(saved.lanes[0]).toMatchObject({ promptId: board.promptId, onSuccess: 2 });
 
     const projectId = await newProject();
     await board.person.expectOk(APPLY, { projectId, templateId: saved.id });
     const lanes = (await board.person.expectOk(LANES, { projectId })).lanes;
     expect(lanes.map((lane: { name: string }) => lane.name)).toEqual(board.lanes.map((lane) => lane.name));
-    expect(lanes[0]).toMatchObject({ agentId: board.agentId, onSuccessLaneId: lanes[2].id });
+    expect(lanes[0]).toMatchObject({ promptId: board.promptId, onSuccessLaneId: lanes[2].id });
     expect(lanes[1]).toMatchObject({ onFailureLaneId: lanes[0].id, wipLimit: 2, maxAttempts: 5 });
     expect(lanes[2].isDone).toBe(true);
   });
@@ -102,7 +102,7 @@ describe('board templates', () => {
     expect((await board.person.expectOk(LANES, { projectId })).lanes).toHaveLength(3);
   });
 
-  it('keeps to the caller’s own projects, templates and agents', async () => {
+  it('keeps to the caller’s own projects, templates and prompts', async () => {
     const template = (await board.person.expectOk(SAVE, { projectId: board.projectId, name: 'T' })).saveBoardTemplate;
     const otherId = await createUser(db, 'other@example.com');
     const other = createClient(db, otherId, { ai: true });
@@ -110,15 +110,15 @@ describe('board templates', () => {
     expect((await other.expectError(APPLY, { projectId: theirs, templateId: template.id })).code).toBe('NOT_FOUND');
     expect((await other.expectError(SAVE, { projectId: board.projectId, name: 'Stolen' })).code).toBe('NOT_FOUND');
 
-    // A template naming someone else's agent leaves that lane a plain lane.
+    // A template naming someone else's prompt leaves that lane a plain lane.
     const [row] = await db
       .insert(dbSchema.boardTemplates)
-      .values({ userId: otherId, name: 'Borrowed', lanes: [{ name: 'A', agentId: board.agentId }] })
+      .values({ userId: otherId, name: 'Borrowed', lanes: [{ name: 'A', promptId: board.promptId }] })
       .returning();
     await other.expectOk(APPLY, { projectId: theirs, templateId: row.id });
     const lanes = (await other.expectOk(LANES, { projectId: theirs })).lanes;
-    expect(lanes).toEqual([expect.objectContaining({ name: 'A', agentId: null })]);
-    const agents = await db.select().from(dbSchema.lanes).where(eq(dbSchema.lanes.agentId, board.agentId));
-    expect(agents).toHaveLength(1);
+    expect(lanes).toEqual([expect.objectContaining({ name: 'A', promptId: null })]);
+    const prompted = await db.select().from(dbSchema.lanes).where(eq(dbSchema.lanes.promptId, board.promptId));
+    expect(prompted).toHaveLength(1);
   });
 });

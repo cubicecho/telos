@@ -41,13 +41,13 @@ export function runEvents(run: Pick<RunFieldsFragment, 'events'>): RunEvent[] {
 }
 
 /**
- * Where a run happened and who made it: its lane and agent.
+ * Where a run happened and with what: its lane and model.
  *
  * @param run - The run.
- * @returns "Review · Reviewer".
+ * @returns "Review · qwen3:14b".
  */
 export function runWhere(run: RunSummaryFieldsFragment): string {
-  return `${run.lane?.name ?? 'A deleted lane'} · ${run.agent?.name ?? 'a deleted agent'}`;
+  return `${run.lane?.name ?? 'A deleted lane'} · ${run.model ?? 'no model'}`;
 }
 
 /**

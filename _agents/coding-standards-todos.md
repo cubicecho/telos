@@ -39,6 +39,7 @@ Nothing here is implemented until approved.
 | M16 | Model change | A lane whose option goes from GitHub is retired, keeping its agent and routes; a renamed option renames it | A change on GitHub never loses a lane's setup | M12 | declined (removed in 14.0.0) |
 | M17 | Model change | In a sourced project a pulled move may move a blocked todo; done is the option mapped to the done lane | Telos never refuses what GitHub already did | M12 | declined (removed in 14.0.0) |
 | M18 | Model change | Filed todos become draft items; a split adds sub-issues in the source's repo (a draft is converted first; no repo, the parent link stays in telos); blockers map to `blockedBy` on issues | Umbrellas and blockers keep their meaning where GitHub can hold them | M14 | declined (removed in 14.0.0) |
+| M19 | Model change | Agents go: one **AI config** per account, a lane picks a **prompt**, appended to the account's **base prompt**; one hook session per todo | One place for the model, one word for what a lane asks for | — | done |
 | F3 | Feature | A requested run that cannot start says why on the card | A run request gets round nothing, so the card should say what it waits on | — | approved |
 | T1 | Test [pin] | Pin how a finished run is read and routed | Protects A2 | — | done |
 | T2 | Test [pin] | Pin the order of the system prompt's layers | Protects A3 | — | done |
@@ -205,6 +206,21 @@ their context across its jobs on a todo. A table written in one place (`jobs.ts`
 next step if the view is too slow or the UI needs to store something on a job.
 Status: approved.
 
+
+### M19 — Merge and delete: the AI config
+
+As-is: an **agent** was a model setup with a prompt, MCP servers and tool switches, over
+the account's **agent defaults**; a lane was given an agent, and every agent was told the
+account's **agent instructions** first. To-be: the agent defaults become the account's one
+**AI config** (`ai_configs`), with the MCP servers and run tool switches on it, edited in
+Settings → AI; a lane points at a **prompt** (`lanes.promptId`), and the agent instructions
+are the **base prompt** (`users.basePrompt`), with the lane's prompt appended. The agent
+switch goes (a lane with no prompt is not worked), the hook session is one per todo, and
+spend is grouped by model. The migration keeps the defaults, takes servers and tool switches
+from the agent most of an account's lanes used, gives each lane its agent's prompt (an
+empty one, named after the agent, when it had none), rewrites templates' `agentId` and
+drops the agents' own model settings.
+Status: done.
 
 ### M12 to M18 — Introduce: projects that follow a GitHub project
 

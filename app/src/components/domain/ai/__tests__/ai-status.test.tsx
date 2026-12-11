@@ -114,7 +114,7 @@ describe('AiStatus', () => {
 
     const lanes = screen.getByRole('list', { name: 'Site’s lanes' });
     expect(within(lanes).getByText('resting place')).toBeInTheDocument();
-    expect(await screen.findByText('Write it — Review · Reviewer')).toBeInTheDocument();
+    expect(await screen.findByText('Write it — Review · qwen3')).toBeInTheDocument();
 
     await user.click(within(needs).getByRole('button', { name: 'Send “Flaky” round again' }));
     await vi.waitFor(() => expect(retried).toHaveBeenCalled());

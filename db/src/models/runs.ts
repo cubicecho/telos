@@ -1,7 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { check, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
-import { agents } from './agents.ts';
 import { lanes } from './lanes.ts';
 import { projects } from './projects.ts';
 import { todos } from './todos.ts';
@@ -53,10 +52,9 @@ export const runs = pgTable(
     todoId: uuid('todo_id')
       .notNull()
       .references(() => todos.id, { onDelete: 'cascade' }),
-    // `set null` for both: a run is history, and outlives the lane and agent it ran with.
+    // `set null`: a run is history, and outlives the lane it ran in.
     laneId: uuid('lane_id').references(() => lanes.id, { onDelete: 'set null' }),
-    agentId: uuid('agent_id').references(() => agents.id, { onDelete: 'set null' }),
-    // The agent's model when the run was claimed: the agent can change after.
+    // The AI config's model when the run was claimed: the config can change after.
     model: text('model'),
     // What the agent was told, exactly, as the runner built it. Reported once,
     // at the run's first heartbeat, so a live run shows it too.
@@ -88,7 +86,6 @@ export const runs = pgTable(
     index('idx_runs_project_id').on(t.projectId),
     index('idx_runs_todo_id').on(t.todoId, t.startedAt),
     index('idx_runs_lane_id').on(t.laneId),
-    index('idx_runs_agent_id').on(t.agentId),
     // One live run per todo. This is what makes two concurrent claims of the
     // same todo produce one winner rather than two agents doing the same work.
     uniqueIndex('uq_runs_todo_running').on(t.todoId).where(sql`status = 'running'`),

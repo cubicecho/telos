@@ -28,7 +28,6 @@ describe('tenancy configuration', () => {
 
   it('finds the tables', () => {
     expect(tableKeys.sort()).toEqual([
-      'agents',
       'artifacts',
       'boardTemplates',
       'labels',

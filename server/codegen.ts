@@ -23,7 +23,6 @@ const config: CodegenConfig = {
         // returning one, or reading one as its parent, has the row.
         mappers: {
           User: '@telos/db/schema#User',
-          Agent: '@telos/db/schema#Agent',
           ProjectLabel: '@telos/db/schema#ProjectLabel',
           TodoEvent: '@telos/db/schema#TodoEvent',
           TodoDependency: '@telos/db/schema#TodoDependency',

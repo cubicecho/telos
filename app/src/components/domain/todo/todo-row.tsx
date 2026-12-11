@@ -231,7 +231,7 @@ export function TodoRow({
               <LiveDot />
               <Text numberOfLines={1} className="min-w-0 flex-1 text-foreground/60 text-xs">
                 {live.cancelRequestedAt ? 'Stopping' : 'Working'}
-                {live.agent ? ` · ${live.agent.name}` : ''}
+                {live.model ? ` · ${live.model}` : ''}
               </Text>
             </View>
           ) : null}

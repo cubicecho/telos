@@ -1,8 +1,7 @@
-import { type LayerDraft, numberRule } from '@/lib/agents';
+import { type LayerDraft, numberRule } from '@/lib/ai-config';
 
-// The numeric settings an agent and the account's defaults share, laid out the
-// same in both forms. Each is blank to inherit, and its placeholder says what
-// the blank stands for.
+// The AI config's numeric settings, laid out by group. Each is blank for
+// agent-core's own default, and its placeholder says what the blank stands for.
 
 type NumberField = Exclude<
   keyof LayerDraft,
@@ -55,14 +54,14 @@ export const NUMBER_FIELDS: ReadonlyArray<{
 export const numbersIn = (group: NumberGroup) => NUMBER_FIELDS.filter((spec) => spec.group === group);
 
 /**
- * The choices for tool discovery, the first saying what inheriting it gives.
+ * The choices for tool discovery, the first saying what the built-in default gives.
  *
  * @param inherited - "on" or "off", or blank while it loads.
  * @returns The select's options.
  */
 export function discoveryOptions(inherited: string) {
   return [
-    { value: 'inherit', label: inherited ? `Inherit (${inherited})` : 'Inherit' },
+    { value: 'inherit', label: inherited ? `Default (${inherited})` : 'Default' },
     { value: 'on', label: 'On' },
     { value: 'off', label: 'Off' },
   ] as const;
@@ -75,7 +74,7 @@ export const DISCOVERY_HELP =
 const EFFORTS = ['off', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
 
 /**
- * The choices for reasoning effort, the first saying what inheriting it gives.
+ * The choices for reasoning effort, the first saying what the built-in default gives.
  *
  * @param inherited - The level a blank resolves to, or blank while it loads.
  * @param current - What is stored, kept as a choice when it is none of the levels.
@@ -85,7 +84,7 @@ export function effortOptions(inherited: string, current: string) {
   const levels: string[] = [...EFFORTS];
   if (current !== 'inherit' && current.trim() !== '' && !levels.includes(current)) levels.push(current);
   return [
-    { value: 'inherit', label: inherited ? `Inherit (${inherited})` : 'Inherit' },
+    { value: 'inherit', label: inherited ? `Default (${inherited})` : 'Default' },
     ...levels.map((level) => ({ value: level, label: level === 'off' ? 'Off: send none' : level })),
   ];
 }
@@ -101,14 +100,14 @@ const REPLAYS = [
 ] as const;
 
 /**
- * The choices for sending thinking back, the first saying what inheriting it gives.
+ * The choices for sending thinking back, the first saying what the built-in default gives.
  *
  * @param inherited - The policy a blank resolves to, or blank while it loads.
  * @returns The select's options.
  */
 export function replayOptions(inherited: string) {
   const label = REPLAYS.find((replay) => replay.value === inherited)?.label;
-  return [{ value: 'inherit', label: label ? `Inherit (${label})` : 'Inherit' }, ...REPLAYS];
+  return [{ value: 'inherit', label: label ? `Default (${label})` : 'Default' }, ...REPLAYS];
 }
 
 export const REPLAY_HELP =

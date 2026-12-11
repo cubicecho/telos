@@ -7,7 +7,7 @@ import { badInput, conflict, notFound } from '../core/errors.ts';
 import { loadOwnedProject } from '../core/owned.ts';
 import { attachResolvers } from '../graphql/attach-resolvers.ts';
 
-// Board templates: a project's lanes, with their agents and routes, saved to
+// Board templates: a project's lanes, with their prompts and routes, saved to
 // start another project from. Listing, renaming and deleting one is generated
 // CRUD; saving reads the board, and applying writes one, so those are here.
 //
@@ -18,7 +18,7 @@ type TemplateLane = dbSchema.TemplateLane;
 
 const BOARD_TEMPLATES_SDL = parse(`
   extend type Mutation {
-    "Saves a project's lanes, with their agents and routes, as a template, replacing one of the same name."
+    "Saves a project's lanes, with their prompts and routes, as a template, replacing one of the same name."
     saveBoardTemplate(projectId: ID!, name: String!): BoardTemplate!
     "Gives a project with no todos a template's lanes, in place of the ones it has."
     applyBoardTemplate(projectId: ID!, templateId: ID!): Project!
@@ -63,7 +63,7 @@ export function checkTemplateLanes(value: unknown): TemplateLane[] {
     return {
       name,
       isDone: lane.isDone === true,
-      agentId: typeof lane.agentId === 'string' ? lane.agentId : null,
+      promptId: typeof lane.promptId === 'string' ? lane.promptId : null,
       onSuccess: index(lane.onSuccess),
       onFailure: index(lane.onFailure),
       archiveOnSuccess,
@@ -94,7 +94,7 @@ export function applyBoardTemplatesExtension(schema: GraphQLSchema): GraphQLSche
     const lanes: TemplateLane[] = rows.map((lane: dbSchema.Lane) => ({
       name: lane.name,
       isDone: lane.isDone,
-      agentId: lane.agentId,
+      promptId: lane.promptId,
       onSuccess: lane.onSuccessLaneId ? (at.get(lane.onSuccessLaneId) ?? null) : null,
       onFailure: lane.onFailureLaneId ? (at.get(lane.onFailureLaneId) ?? null) : null,
       archiveOnSuccess: lane.archiveOnSuccess,
@@ -132,16 +132,16 @@ export function applyBoardTemplatesExtension(schema: GraphQLSchema): GraphQLSche
         throw conflict('Only a board with no todos, archived ones included, can take a template.');
       }
 
-      // An agent the template names that is gone, or not the caller's, leaves
+      // A prompt the template names that is gone, or not the caller's, leaves
       // its lane a plain lane.
-      const named = [...new Set(lanes.map((lane) => lane.agentId).filter((id): id is string => !!id))];
-      const agents = named.length
+      const named = [...new Set(lanes.map((lane) => lane.promptId).filter((id): id is string => !!id))];
+      const prompts = named.length
         ? new Set(
             (
               await tx
-                .select({ id: dbSchema.agents.id })
-                .from(dbSchema.agents)
-                .where(and(inArray(dbSchema.agents.id, named), eq(dbSchema.agents.userId, userId)))
+                .select({ id: dbSchema.prompts.id })
+                .from(dbSchema.prompts)
+                .where(and(inArray(dbSchema.prompts.id, named), eq(dbSchema.prompts.userId, userId)))
             ).map((row: { id: string }) => row.id),
           )
         : new Set<string>();
@@ -156,7 +156,7 @@ export function applyBoardTemplatesExtension(schema: GraphQLSchema): GraphQLSche
             name: lane.name,
             position,
             isDone: lane.isDone,
-            agentId: lane.agentId && agents.has(lane.agentId) ? lane.agentId : null,
+            promptId: lane.promptId && prompts.has(lane.promptId) ? lane.promptId : null,
             archiveOnSuccess: lane.archiveOnSuccess ?? false,
             wipLimit: lane.wipLimit ?? 1,
             maxAttempts: lane.maxAttempts ?? 3,

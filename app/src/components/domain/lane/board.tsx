@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@apollo/client';
 import { useMemo, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
-import { LaneAgentDialog } from '@/components/domain/ai/lane-agent-dialog';
+import { LanePromptDialog } from '@/components/domain/ai/lane-prompt-dialog';
 import type { LiveRun, StuckTodo, WaitingTodo } from '@/components/domain/ai/project-activity';
 import { WatchRunDialog } from '@/components/domain/ai/watch-run-dialog';
 import { TodoFormDialog } from '@/components/domain/todo/todo-form-dialog';
@@ -13,7 +13,7 @@ import { describeError } from '@/lib/errors';
 import {
   CardMarksDocument,
   ProjectActivityDocument,
-  ProjectLaneAgentsDocument,
+  ProjectLaneAiDocument,
   RetryTodoDocument,
   RunTodoDocument,
 } from '@/lib/graphql';
@@ -39,7 +39,7 @@ import { useMoveTodo } from './use-move-todo';
  * offers is also a menu item: each card carries "Move to", each column header
  * carries its own actions.
  *
- * With AI on for the account and the project, a column can also have an agent,
+ * With AI on for the account and the project, a column can also have a prompt,
  * and its settings are read here in a query of their own: the columns do not
  * exist in the schema otherwise, so `LaneFields` cannot carry them.
  *
@@ -79,13 +79,13 @@ export function Board({
 
   const ai = useAi();
   const agentsOn = ai.on && aiEnabled;
-  const laneAgentsQuery = useQuery(ProjectLaneAgentsDocument, { variables: { projectId }, skip: !agentsOn });
-  const laneAgents = useMemo(
-    () => new Map((laneAgentsQuery.data?.lanes ?? []).map((row) => [row.id, row])),
-    [laneAgentsQuery.data],
+  const laneAiQuery = useQuery(ProjectLaneAiDocument, { variables: { projectId }, skip: !agentsOn });
+  const laneAi = useMemo(
+    () => new Map((laneAiQuery.data?.lanes ?? []).map((row) => [row.id, row])),
+    [laneAiQuery.data],
   );
-  const agents = laneAgentsQuery.data?.agents ?? [];
-  const [agentLane, setAgentLane] = useState<CachedLane | null>(null);
+  const prompts = laneAiQuery.data?.prompts ?? [];
+  const [promptLane, setPromptLane] = useState<CachedLane | null>(null);
   const [watching, setWatching] = useState<TodoSummary | null>(null);
   const shownLive = agentsOn ? live : undefined;
   const [retryTodo] = useMutation(RetryTodoDocument, { refetchQueries: [ProjectActivityDocument] });
@@ -185,10 +185,10 @@ export function Board({
               onToggleDone={() => run(() => actions.toggleDoneLane(lane))}
               onDelete={() => run(() => actions.deleteLane(lane))}
               onCreateTodo={(title) => run(() => createTodo(title, nextPosition, lane))}
-              laneAgent={agentsOn ? (laneAgents.get(lane.id) ?? null) : undefined}
-              agentName={agents.find((agent) => agent.id === laneAgents.get(lane.id)?.agentId)?.name}
+              laneAi={agentsOn ? (laneAi.get(lane.id) ?? null) : undefined}
+              promptName={prompts.find((prompt) => prompt.id === laneAi.get(lane.id)?.promptId)?.name}
               // Offered once the settings are in, so a save cannot overwrite them with defaults.
-              onEditAgent={agentsOn && laneAgentsQuery.data ? () => setAgentLane(lane) : undefined}
+              onEditPrompt={agentsOn && laneAiQuery.data ? () => setPromptLane(lane) : undefined}
               ai={boardAi}
               marks={marks}
             />
@@ -222,16 +222,15 @@ export function Board({
         />
       ) : null}
 
-      {agentLane && agentsOn ? (
-        <LaneAgentDialog
-          key={agentLane.id}
+      {promptLane && agentsOn ? (
+        <LanePromptDialog
+          key={promptLane.id}
           open
-          onOpenChange={(next) => !next && setAgentLane(null)}
-          lane={agentLane}
+          onOpenChange={(next) => !next && setPromptLane(null)}
+          lane={promptLane}
           lanes={lanes}
-          settings={laneAgents.get(agentLane.id) ?? null}
-          laneAgents={laneAgentsQuery.data?.lanes ?? []}
-          agents={agents}
+          settings={laneAi.get(promptLane.id) ?? null}
+          prompts={prompts}
         />
       ) : null}
     </View>

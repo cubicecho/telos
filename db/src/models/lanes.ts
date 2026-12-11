@@ -11,9 +11,8 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-
-import { agents } from './agents.ts';
 import { projects } from './projects.ts';
+import { prompts } from './prompts.ts';
 import { users } from './users.ts';
 
 // A board column. Lanes belong to a project, so two projects can describe their
@@ -35,11 +34,10 @@ export const lanes = pgTable(
     // The lane that means "done". Dropping a todo here completes it and ticking
     // a todo's checkbox moves it here, so the board and the list never disagree.
     isDone: boolean('is_done').notNull().default(false),
-    // The agent that works this lane's todos: the runner hands it each todo
-    // that arrives here, and what to do with it is in the agent's own
-    // instructions. Everything below means nothing without one, and nothing at
-    // all while the project's AI is off.
-    agentId: uuid('agent_id').references(() => agents.id, { onDelete: 'set null' }),
+    // The prompt this lane's runs are given, appended to the account's base prompt: each todo that arrives
+    // here is worked with it. None, and nobody works the lane. Everything below means nothing without
+    // one, and nothing at all while the project's AI is off.
+    promptId: uuid('prompt_id').references(() => prompts.id, { onDelete: 'set null' }),
     // The success and failure routes: where a todo goes when its run passes or
     // fails. Neither set, and the todo stays where it is.
     onSuccessLaneId: uuid('on_success_lane_id').references((): AnyPgColumn => lanes.id, { onDelete: 'set null' }),
@@ -50,7 +48,7 @@ export const lanes = pgTable(
     archiveOnSuccess: boolean('archive_on_success').notNull().default(false),
     // How many of this lane's todos may be worked at once.
     wipLimit: integer('wip_limit').notNull().default(1),
-    // How many failures a todo may have here before the agent stops picking
+    // How many failures a todo may have here before its runs stop picking
     // it up and leaves it for a person. The count starts over whenever a
     // person moves it.
     maxAttempts: integer('max_attempts').notNull().default(3),
@@ -60,7 +58,7 @@ export const lanes = pgTable(
   (t) => [
     index('idx_lanes_user_id').on(t.userId),
     index('idx_lanes_project_id').on(t.projectId),
-    index('idx_lanes_agent_id').on(t.agentId),
+    index('idx_lanes_prompt_id').on(t.promptId),
     index('idx_lanes_on_success_lane_id').on(t.onSuccessLaneId),
     index('idx_lanes_on_failure_lane_id').on(t.onFailureLaneId),
     check('ck_lanes_wip_limit', sql`${t.wipLimit} > 0`),

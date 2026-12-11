@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "uq_todo_sessions_todo" ON "todo_sessions" ("todo_id");

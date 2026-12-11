@@ -61,9 +61,9 @@ describe('the ability’s row rules', () => {
     expect(await idsReached({ kind: 'user', userId: other.userId }, 'projects')).toEqual([other.projectId]);
   });
 
-  it('give AI no agents or MCP servers, which hold secrets', () => {
+  it('give AI no AI config or MCP servers, which hold secrets', () => {
     const reached = tablesReached(key());
-    expect(reached).not.toContain('agents');
+    expect(reached).not.toContain('aiConfigs');
     expect(reached).not.toContain('mcpServers');
     expect(reached).toContain('todos');
   });

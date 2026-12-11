@@ -7,16 +7,16 @@ import { Switch } from '@/components/ui/switch';
 import { useAi } from '@/lib/ai';
 import { describeError } from '@/lib/errors';
 import { AiStateDocument, SetAiEnabledDocument, SetInstanceAiEnabledDocument } from '@/lib/graphql';
-import { AgentDefaultsForm } from './agent-defaults-form';
-import { AgentManager } from './agent-manager';
+import { AiConfigForm } from './ai-config-form';
 import { ApiKeyManager } from './api-key-manager';
 import { RunLimit } from './run-limit';
 import { RunRetention } from './run-retention';
 
 /**
- * The AI switches, and the API keys an MCP client signs in with. The agents
- * and the MCP servers they reach have tabs of their own (AgentSettings, and
- * McpServerManager on the settings screen), there only while AI is on.
+ * The AI switches, the AI config every run uses, and the API keys an MCP
+ * client signs in with. The MCP servers runs reach and the prompts lanes give
+ * them have tabs of their own on the settings screen, there only while AI is on.
+ * An admin also sees how many runs the instance works at once.
  *
  * An admin sees the instance's switch first, whenever the server offers AI.
  * Everyone else sees this card only once the instance has AI on. Off at the
@@ -73,7 +73,7 @@ export function AiSettings() {
             {adminSwitch ? (
               <SettingRow
                 title="AI on this instance"
-                description="For everyone on this server; only admins see this. Turned off, no account can use AI, the MCP endpoint closes, and anything agents are working on is stopped."
+                description="For everyone on this server; only admins see this. Turned off, no account can use AI, the MCP endpoint closes, and any run is stopped."
                 actionSlot={
                   <Switch
                     checked={ai.instance}
@@ -108,27 +108,12 @@ export function AiSettings() {
       />
       {ai.on ? (
         <>
+          {ai.admin ? <RunLimit /> : null}
+          <AiConfigForm />
           <ApiKeyManager />
           <RunRetention />
         </>
       ) : null}
-    </>
-  );
-}
-
-/**
- * What a lane hands its todos to: the account's defaults every agent inherits,
- * and the agents themselves. An admin also sees how many runs the instance
- * works at once. Drawn only while AI is on.
- */
-export function AgentSettings() {
-  const ai = useAi();
-  if (!ai.on) return null;
-  return (
-    <>
-      {ai.admin ? <RunLimit /> : null}
-      <AgentDefaultsForm />
-      <AgentManager />
     </>
   );
 }

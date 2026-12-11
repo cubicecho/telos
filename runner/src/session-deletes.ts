@@ -3,7 +3,7 @@ import { HOST } from './execute.ts';
 import type { SessionDelete, Telos } from './telos.ts';
 import { openPool, readServers, serverConfig, unreachable } from './tools.ts';
 
-// A todo is the session an agent's MCP hooks file things under, and a deleted
+// A todo is the session the MCP hooks file things under, and a deleted
 // todo is a session that is gone. Telos cannot reach the servers to say so and
 // the runner can, so telos keeps a list of what is owed and the runner comes
 // for it, as it comes for MCP tests: it fires `sessionDelete` on the servers
@@ -11,7 +11,7 @@ import { openPool, readServers, serverConfig, unreachable } from './tools.ts';
 // failure means — try again later, or give up.
 
 /**
- * Tells one agent's servers that a todo's session is gone.
+ * Tells the servers that a todo's session is gone.
  *
  * @param owed The session, and the servers to tell.
  * @param open Connects to the servers; `openPool` unless a test says otherwise.
@@ -67,7 +67,7 @@ export async function takeSessionDeletes(
     tellServers(owed, open)
       .catch((error) => (error instanceof Error ? error.message : String(error)))
       .then((error) => {
-        if (error) log(`[runner] telling ${owed.agentName}'s servers todo ${owed.todoId} was deleted failed: ${error}`);
+        if (error) log(`[runner] telling the servers todo ${owed.todoId} was deleted failed: ${error}`);
         return telos.finishSessionDelete(owed.id, error);
       })
       .catch((error) =>

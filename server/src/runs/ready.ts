@@ -7,14 +7,15 @@ import { INSTANCE_AI_ON, INSTANCE_RUN_ROOM } from '../instance/settings.ts';
 import { resultRows } from '../todos/blocking.ts';
 import { openQuestion } from '../todos/questions.ts';
 
-// The readiness rules, in one place: which todos a lane's agent may start on,
+// The readiness rules, in one place: which todos a lane's runs may start on,
 // and how to stop what is running. The runner asks
 // `runnerQueue` what to start, and `claimRun` asks the same question again for
 // one todo inside the claiming transaction, so what is claimable is decided by
 // one piece of SQL rather than two that could drift.
 //
-// A todo is ready for its lane's agent when all of these hold:
+// A todo is ready in its lane when all of these hold:
 //
+//   - its lane has a prompt, which is what a run there is told to do
 //   - every AI switch over it is on: its user's, its project's, and it is not
 //     ignored — the same three checks a run token makes on every request
 //   - its project runs by itself (run mode `auto`), or a person asked for this
@@ -26,7 +27,7 @@ import { openQuestion } from '../todos/questions.ts';
 //   - nothing is working it now (a running run inside its lease)
 //   - no agent is waiting on a person: a question a run asked with no
 //     person's note after it (todos/questions.ts)
-//   - the lane's agent has not already finished with it: no `ok` run in this lane
+//   - the lane has not already finished with it: no `ok` run in this lane
 //     since the todo last arrived here (`arrivedIn`: an edit is not an arrival)
 //   - it has failed no more than `maxAttempts` times since a person last
 //     touched it, which is what stops a Doing↔Review loop spending forever
@@ -95,7 +96,7 @@ export function failuresSinceTouched(todoId: SQL): SQL {
 }
 
 /**
- * The todos lanes' agents could start on now, first lane and first todo first.
+ * The todos runs could start on now, first lane and first todo first.
  *
  * @param db The database or transaction.
  * @param filter Narrows the question to one todo in one lane, which is how a claim asks it.
@@ -123,10 +124,9 @@ export async function readyTodos(
         row_number() OVER (PARTITION BY l.id ORDER BY t.position, t.created_at) AS place
       FROM todos t
       JOIN lanes l ON l.id = t.lane_id
-      JOIN agents a ON a.id = l.agent_id
       JOIN projects p ON p.id = t.project_id
       JOIN users u ON u.id = t.user_id
-      WHERE ${INSTANCE_AI_ON} AND u.ai_enabled AND p.ai_enabled AND NOT t.ai_ignored AND a.enabled
+      WHERE ${INSTANCE_AI_ON} AND u.ai_enabled AND p.ai_enabled AND NOT t.ai_ignored AND l.prompt_id IS NOT NULL
         AND (p.run_mode = 'auto' OR t.run_requested_at IS NOT NULL OR (p.run_mode = 'follow' AND t.followed_at IS NOT NULL))
         AND p.archived_at IS NULL
         AND t.completed_at IS NULL AND t.archived_at IS NULL AND t.split_at IS NULL AND NOT l.is_done
@@ -246,7 +246,7 @@ export async function dropFollows(db: DB, projectId: string): Promise<void> {
 export interface WorkTodo extends Omit<StationTodo, '__typename'> {
   projectName: string;
   laneName: string | null;
-  /** How many failures its lane allows. Null where no agent works the lane. */
+  /** How many failures its lane allows. Null where the lane has no prompt, so nothing works it. */
   maxAttempts: number | null;
   /** Its last finished run. */
   lastRunId: string | null;
@@ -267,12 +267,12 @@ export interface LaneDoneCount {
  *   - running: a run holds it now
  *   - asked: its agent asked a person something, and waits for the answer
  *   - waiting: it is an umbrella, done when its pieces are
- *   - parked: no agent will ever pick it up where it is (no lane, no agent
- *     or one switched off, AI told to ignore it)
- *   - handedBack: its lane's agent gave up on it (more failures than the lane
+ *   - parked: no run will ever pick it up where it is (no lane, a lane with
+ *     no prompt, AI told to ignore it)
+ *   - handedBack: its lane gave up on it (more failures than the lane
  *     allows) or finished with it and has nowhere to send it
  *   - blocked: it waits on something unfinished
- *   - queued: its lane's agent will start on it when there is room
+ *   - queued: a run will start on it in its lane when there is room
  *
  * A todo that would be queued is parked instead while its project does not
  * run by itself (run mode `lane`, or `follow` and the todo not yet followed),
@@ -299,9 +299,7 @@ export async function workStates(
     project_name: string;
     lane_id: string | null;
     lane_name: string | null;
-    has_agent: boolean;
-    agent_name: string | null;
-    agent_enabled: boolean;
+    has_prompt: boolean;
     ai_ignored: boolean;
     run_mode: RunMode;
     run_requested: boolean;
@@ -324,21 +322,19 @@ export async function workStates(
         SELECT
           t.id, t.title, t.project_id, p.name AS project_name, t.lane_id, t.ai_ignored, t.position, t.created_at, p.run_mode,
           t.run_requested_at IS NOT NULL AS run_requested, t.followed_at IS NOT NULL AS followed, t.split_at IS NOT NULL AS split,
-          l.name AS lane_name, l.position AS lane_position, l.agent_id IS NOT NULL AS has_agent,
-          a.name AS agent_name, coalesce(a.enabled, true) AS agent_enabled,
+          l.name AS lane_name, l.position AS lane_position, l.prompt_id IS NOT NULL AS has_prompt,
           l.max_attempts,
           ${arrivedIn(sql`t.id`, sql`l.id`, sql`t.created_at`)} AS arrived
         FROM todos t
         JOIN projects p ON p.id = t.project_id
         LEFT JOIN lanes l ON l.id = t.lane_id
-        LEFT JOIN agents a ON a.id = l.agent_id
         WHERE t.user_id = ${userId} AND p.ai_enabled AND p.archived_at IS NULL
           AND t.completed_at IS NULL AND t.archived_at IS NULL AND NOT coalesce(l.is_done, false)
           ${project}
       )
       SELECT
         b.id AS todo_id, b.title, b.project_id, b.project_name, b.lane_id, b.lane_name,
-        coalesce(b.has_agent, false) AS has_agent, b.agent_name, b.agent_enabled, b.ai_ignored, b.run_mode, b.run_requested, b.followed,
+        coalesce(b.has_prompt, false) AS has_prompt, b.ai_ignored, b.run_mode, b.run_requested, b.followed,
         b.split, pieces.total AS pieces, pieces.done AS pieces_done,
         b.max_attempts,
         ${failuresSinceTouched(sql`b.id`)} AS failures,
@@ -394,7 +390,7 @@ export async function workStates(
       following: row.run_mode === 'follow' && row.followed,
       projectName: row.project_name,
       laneName: row.lane_name,
-      maxAttempts: row.has_agent ? row.max_attempts : null,
+      maxAttempts: row.has_prompt ? row.max_attempts : null,
       lastRunId: row.last_run_id,
       lastRunAt: row.last_run_at === null ? null : new Date(row.last_run_at),
     };
@@ -416,15 +412,13 @@ export async function workStates(
   return { todos, done };
 }
 
-/** Why a todo a lane's agent could take is not queued, in a project that waits to be asked. */
+/** Why a todo a lane's runs could take is not queued, in a project that waits to be asked. */
 const AWAITS_RUN = 'It waits to be run.';
 
 function judge(row: {
   lane_id: string | null;
   lane_name: string | null;
-  has_agent: boolean;
-  agent_name: string | null;
-  agent_enabled: boolean;
+  has_prompt: boolean;
   ai_ignored: boolean;
   run_mode: RunMode;
   run_requested: boolean;
@@ -445,8 +439,7 @@ function judge(row: {
   if (row.split) return ['waiting', `${row.pieces_done} of ${row.pieces} pieces done.`];
   if (!row.lane_id) return ['parked', 'It is in no lane.'];
   if (row.ai_ignored) return ['parked', 'AI is told to ignore it.'];
-  if (!row.has_agent) return ['parked', `${row.lane_name} has no agent.`];
-  if (!row.agent_enabled) return ['parked', `${row.agent_name}, who works ${row.lane_name}, is switched off.`];
+  if (!row.has_prompt) return ['parked', `${row.lane_name} has no prompt.`];
   if (Number(row.failures) > (row.max_attempts ?? 0)) {
     return ['handedBack', row.last_failure?.trim() || `It failed ${row.failures} times.`, 'gaveUp'];
   }

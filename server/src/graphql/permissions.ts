@@ -17,12 +17,12 @@ import { assertRunReach } from '../runs/run-reach.ts';
 // What AI may write is a person's board work: make a project, add todos and
 // move them, send one round again, stop a run, record what it made. What stays
 // a person's is everything that decides how far AI reaches: the AI switches,
-// keys and secrets, agents and their MCP servers, deleting a project, and
+// keys and secrets, the AI config, prompts and MCP servers, deleting a project, and
 // changing many rows at once.
 //
 // Past the audience, three things narrow an AI caller, in this order. A key
 // has a switch per tool of the door (mcp/door.ts, `setApiKeyTools`), as a run
-// does through its agent (`agents.tools_off`): a root field every tool of which
+// does through the AI config (`ai_configs.tools_off`): a root field every tool of which
 // is off for the caller is refused. What it sees is less than its user does
 // (tenancy.ts), and a mutation's ids are held to that before it runs
 // (ai/reach.ts). And a run is held to its own todo's tree and its own board,
@@ -46,8 +46,8 @@ export const ROOT_FIELDS: Record<RootType, Partial<Record<Audience, readonly str
       'apiKeys',
       'mcpTools',
       'mcpProbe',
-      'agentModels',
-      'agentDefaults',
+      'aiModels',
+      'aiConfig',
       'accountSpend',
       'accountHandedBack',
       'instanceRunLimit',
@@ -60,9 +60,8 @@ export const ROOT_FIELDS: Record<RootType, Partial<Record<Audience, readonly str
       'changes',
       'aiStatus',
       'aiSetup',
-      'agentRoster',
       'aiSpend',
-      'defaultAgentInstructions',
+      'defaultBasePrompt',
     ],
     [Audience.Runner]: ['runnerQueue', 'runnerProbes'],
   },
@@ -93,12 +92,11 @@ export const ROOT_FIELDS: Record<RootType, Partial<Record<Audience, readonly str
       'removeTodoDependency',
       'setDoneLane',
       'reorderLanes',
-      'setAgentApiKey',
       'setMcpServerSecret',
       'testMcpServer',
-      'setAgentDefaults',
-      'setAgentDefaultsApiKey',
-      'setAgentInstructions',
+      'setAiConfig',
+      'setAiConfigApiKey',
+      'setBasePrompt',
       'deleteRun',
       'deleteArtifact',
     ],

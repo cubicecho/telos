@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Text, View } from 'react-native';
-import type { LaneAgentFieldsFragment } from '@/__generated__/graphql';
+import type { LaneAiFieldsFragment } from '@/__generated__/graphql';
 import { Ellipsis } from '@/components/app-icons';
 import type { TodoSummary } from '@/components/domain/todo/types';
 import { Badge } from '@/components/ui/badge';
@@ -36,9 +36,9 @@ export function LaneColumn({
   onToggleDone,
   onDelete,
   onCreateTodo,
-  laneAgent,
-  agentName,
-  onEditAgent,
+  laneAi,
+  promptName,
+  onEditPrompt,
   ai,
   marks,
 }: {
@@ -54,12 +54,12 @@ export function LaneColumn({
   /** Adds a todo with this title to the bottom of the lane. */
   onCreateTodo: (title: string) => void;
   /**
-   * The lane's agent settings: `undefined` while AI is off for the project,
-   * when a lane cannot have an agent and the menu does not offer it.
+   * The lane's prompt and routes: `undefined` while AI is off for the project,
+   * when a lane cannot have a prompt and the menu does not offer it.
    */
-  laneAgent?: LaneAgentFieldsFragment | null | undefined;
-  agentName?: string | undefined;
-  onEditAgent?: (() => void) | undefined;
+  laneAi?: LaneAiFieldsFragment | null | undefined;
+  promptName?: string | undefined;
+  onEditPrompt?: (() => void) | undefined;
   /** What the project's agents are doing to its cards, while AI is on for it. */
   ai?: BoardAi | undefined;
   /** What the board's cards have to show, by todo id. */
@@ -112,9 +112,9 @@ export function LaneColumn({
             >
               {lane.name}
             </Text>
-            {laneAgent?.agentId ? (
-              <Badge variant="secondary" aria-label={`Worked by ${agentName ?? 'an agent'}`}>
-                Agent
+            {laneAi?.promptId ? (
+              <Badge variant="secondary" aria-label={`Worked with the ${promptName ?? 'lane’s'} prompt`}>
+                {promptName ?? 'Prompt'}
               </Badge>
             ) : null}
             <Text className="shrink-0 text-foreground/60 text-xs tabular-nums">{todos.length}</Text>
@@ -142,8 +142,8 @@ export function LaneColumn({
               iconSlot={<Check className={cn('h-3.5 w-3.5', !lane.isDone && 'opacity-0')} />}
               onSelect={onToggleDone}
             />
-            {onEditAgent ? (
-              <MenuItem label="Agent…" iconSlot={<Settings className="h-3.5 w-3.5" />} onSelect={onEditAgent} />
+            {onEditPrompt ? (
+              <MenuItem label="Prompt…" iconSlot={<Settings className="h-3.5 w-3.5" />} onSelect={onEditPrompt} />
             ) : null}
             <MenuItem
               label="Move left"

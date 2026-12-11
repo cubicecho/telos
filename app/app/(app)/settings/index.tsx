@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
 import { CardLayout } from '@/components/card-layout';
-import { AgentSettings, AiSettings } from '@/components/domain/ai/ai-settings';
+import { AiSettings } from '@/components/domain/ai/ai-settings';
 import { McpServerManager } from '@/components/domain/ai/mcp-server-manager';
 import { PromptSettings } from '@/components/domain/ai/prompt-settings';
 import { LabelManager } from '@/components/domain/label/label-manager';
@@ -13,24 +13,27 @@ import { ThemePicker } from '@/components/ui/theme-picker';
 import { PALETTE_PREFERENCES } from '@/components/ui/theme-preference-base';
 import { useAi } from '@/lib/ai';
 
-type SettingsTab = 'general' | 'ai' | 'agents' | 'mcp' | 'prompts';
+type SettingsTab = 'general' | 'ai' | 'mcp' | 'prompts';
 
-/** Old links' names for a tab: Prompts was Context, when agents were told contexts. */
-const RENAMED: Record<string, SettingsTab> = { context: 'prompts' };
+/**
+ * Old links' names for a tab: Prompts was Context, when agents were told
+ * contexts, and the agents' tab folded into AI as the AI config.
+ */
+const RENAMED: Record<string, SettingsTab> = { context: 'prompts', agents: 'ai' };
 
 /**
  * One card per thing you can change, in tabs: the board's own settings; AI's
- * switches and keys; and, once AI is on, the agents, the MCP servers they
- * reach, and what they are told (the account's agent instructions and its
- * prompts), each a tab of its own. The tab lives in the URL, as the project's view
- * does, so a link can open one. The AI tab is not there at all for someone with
- * nothing in it — AI stays out of sight until the instance has it on — and a
- * link to Agents or MCP servers while AI is off lands on General.
+ * switches, its AI config and keys; and, once AI is on, the MCP servers runs
+ * reach and what they are told (the base prompt and the lanes' prompts), each a
+ * tab of its own. The tab lives in the URL, as the project's view does, so a
+ * link can open one. The AI tab is not there at all for someone with nothing
+ * in it — AI stays out of sight until the instance has it on — and a link to
+ * MCP servers or Prompts while AI is off lands on General.
  */
 export default function SettingsScreen() {
   const { tab } = useLocalSearchParams<{ tab?: string }>();
   const ai = useAi();
-  const open: readonly SettingsTab[] = ai.on ? ['ai', 'agents', 'mcp', 'prompts'] : ai.settings ? ['ai'] : [];
+  const open: readonly SettingsTab[] = ai.on ? ['ai', 'mcp', 'prompts'] : ai.settings ? ['ai'] : [];
   const asked = (tab && RENAMED[tab]) ?? tab;
   const current: SettingsTab = open.find((name) => name === asked) ?? 'general';
 
@@ -68,7 +71,6 @@ export default function SettingsScreen() {
               <TabsTrigger value="ai">AI</TabsTrigger>
               {ai.on ? (
                 <>
-                  <TabsTrigger value="agents">Agents</TabsTrigger>
                   <TabsTrigger value="mcp">MCP servers</TabsTrigger>
                   <TabsTrigger value="prompts">Prompts</TabsTrigger>
                 </>
@@ -84,11 +86,6 @@ export default function SettingsScreen() {
             </TabsContent>
             {ai.on ? (
               <>
-                <TabsContent value="agents" className="mt-0">
-                  <View className="gap-6">
-                    <AgentSettings />
-                  </View>
-                </TabsContent>
                 <TabsContent value="mcp" className="mt-0">
                   <View className="gap-6">
                     <McpServerManager />

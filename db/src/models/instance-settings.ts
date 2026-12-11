@@ -30,7 +30,7 @@ export const SERVER_TABLES = [
   'ssoDeviceClients',
   'todoSessions',
   'apiKeyTools',
-  'agentDefaults',
+  'aiConfigs',
   'changeLog',
 ] as const;
 

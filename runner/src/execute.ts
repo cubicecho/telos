@@ -15,7 +15,7 @@ import { ArtifactLog, type DescribeTool, detectsFor, noteArtifact, recordArtifac
 import { ASK_PERSON, ASK_PERSON_DEFINITION, ASKED_REPLY, questionOf } from './ask.ts';
 import { ELICIT_CANCEL, ELICITED_REPLY, elicitationQuestion } from './elicit.ts';
 import { assignmentPrompt, readReply, systemPromptFor } from './prompts.ts';
-import { type ResolvedRunAgent, remoteAgentConfig, resolveAgent, unrunnable } from './spec.ts';
+import { type ResolvedConfig, remoteAgentConfig, resolveConfig, unrunnable } from './spec.ts';
 import type { Beat, Claim, RunEvent, RunPrompt, RunResult, RunUsage, Telos } from './telos.ts';
 import { openTools } from './tools.ts';
 
@@ -229,10 +229,10 @@ export async function execute(claim: Claim, options: ExecuteOptions): Promise<Ru
     vars: { todoId: claim.todoId, runId: claim.runId, lane: claim.assignment.laneName },
   };
   try {
-    // What the agent leaves blank comes from its account's defaults. One that
-    // resolves to nowhere fails here, before any tool is opened for it.
-    const resolved = resolveAgent(claim.agent.defaults, claim.agent);
-    const cannot = unrunnable(resolved.config, claim.agent.name);
+    // What the AI config leaves blank is agent-core's own. One that resolves
+    // to nowhere fails here, before any tool is opened for it.
+    const resolved = resolveConfig(claim.ai.config);
+    const cannot = unrunnable(resolved.config);
     if (cannot) throw new Error(cannot);
     for (const warning of resolved.warnings) {
       feed.push({ kind: 'notice', text: `A setting was left out: ${warning}` });
@@ -342,19 +342,19 @@ interface WorkOptions {
  *
  * @param claim The run.
  * @param pool Its tools.
- * @param resolved The agent over its account's defaults.
+ * @param resolved The account's AI config, resolved.
  * @param options Its signal, and where what it does goes.
  * @returns The result to report.
  */
-async function work(claim: Claim, pool: McpPool, resolved: ResolvedRunAgent, options: WorkOptions): Promise<RunResult> {
+async function work(claim: Claim, pool: McpPool, resolved: ResolvedConfig, options: WorkOptions): Promise<RunResult> {
   const { signal, log, feed, artifacts } = options;
-  const { agent, assignment } = claim;
+  const { ai, assignment } = claim;
   // A remote agent runs its own loop on its server: its sampling, and which of
   // its tools it loads or picks first, are its own, so the catalog and the
   // preselect below are left off for it.
   const config = resolved.remoteAgent ? remoteAgentConfig(resolved.config) : resolved.config;
   const prompt = assignmentPrompt(assignment, claim.todoId);
-  const system = systemPromptFor(assignment, agent.prompt);
+  const system = systemPromptFor(assignment, ai.prompt);
   feed.prompt({ system, user: prompt });
   const catalog = config.toolDiscovery === 'eager' ? undefined : pool.catalog();
   const describe: DescribeTool = (name) => pool.describe(name);

@@ -15,12 +15,11 @@ export const users = pgTable('users', {
   // good. Pruning (server/src/runs/retention.ts) never takes a run readiness
   // still count, so it changes what is kept, never what runs next.
   runRetentionDays: integer('run_retention_days'),
-  // What every agent of this account is told first, whatever its prompt: the
-  // base layer of a run's system prompt. Null is the built-in default
-  // (DEFAULT_AGENT_INSTRUCTIONS in prompt-seeds.ts), so the default can
-  // improve under an account that never changed it, and resetting is writing
-  // null. A person's only (`setAgentInstructions`).
-  agentInstructions: text('agent_instructions'),
+  // The base prompt: the top of every run's system prompt, before the project's layers and the lane's
+  // prompt. Null is the built-in default (DEFAULT_BASE_PROMPT in prompt-seeds.ts), so the default can
+  // improve under an account that never changed it, and resetting is writing null. A person's only
+  // (`setBasePrompt`).
+  basePrompt: text('base_prompt'),
   // An admin runs the instance: only an admin flips its switches. The first
   // account is made one (auth.ts); no client can write this.
   isAdmin: boolean('is_admin').notNull().default(false),

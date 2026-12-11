@@ -40,41 +40,21 @@ export interface RunEvent {
   text?: string | null;
 }
 
-/**
- * An agent as telos stores it: what it says, null where it inherits from its
- * account's `defaults`. `resolveAgent` (spec.ts) layers the two.
- */
-export interface ClaimedAgent {
-  id: string;
-  name: string;
-  baseUrl: string | null;
-  model: string | null;
-  /** Its model runs its own loop and sampling (`remoteAgentConfig` in spec.ts); null inherits. */
-  remoteAgent: boolean | null;
-  apiKey: string | null;
-  /** The body of the prompt the agent was given; null when it has none. */
+/** What a run is worked with: the account's AI config, the lane's prompt and the servers the config reaches. */
+export interface ClaimedAi {
+  /** The account's AI config, key included; null where it has set none. `resolveConfig` (spec.ts) reads it. */
+  config: (KeyedLayer & { apiKey: string | null }) | null;
+  /** The body of the lane's prompt: what the run is told its job is. Null when it has none. */
   prompt: string | null;
-  temperature: number | null;
-  maxTokens: number | null;
-  contextLength: number | null;
-  maxToolIterations: number | null;
-  toolDiscovery: boolean | null;
-  toolSelectModel: string | null;
-  reasoningEffort: string | null;
-  reasoningReplay: string | null;
-  requestTimeoutSeconds: number | null;
-  maxRetries: number | null;
-  /** The account's layer under it, key included; null where the account has set none. */
-  defaults: (KeyedLayer & { apiKey: string | null }) | null;
-  /** The account's servers it reaches, as JSON, as telos sends it. */
+  /** The account's servers the config reaches, as JSON, as telos sends it. */
   mcpServers: string;
-  /** What telos has to say about them: a server the agent names that is gone. */
+  /** What telos has to say about them: a server the config names that is gone. */
   mcpNotices: string[];
 }
 
 export interface Assignment {
-  /** What every agent of the account is told first: its own, or telos's default when it has none. */
-  agentInstructions: string;
+  /** The account's base prompt, which every run is told first: its own, or telos's default when it has none. */
+  basePrompt: string;
   projectName: string;
   projectDescription: string | null;
   /** The project's standing instructions to its agents, a person's own. */
@@ -109,9 +89,9 @@ export interface Claim {
   leaseExpiresAt: string;
   /** How many runs the todo had before this one: zero for its first. */
   turn: number;
-  /** Whether no agent has worked the todo before: its hooks' session opens with this run. */
+  /** Whether no run has worked the todo before: its hooks' session opens with this run. */
   opensSession: boolean;
-  agent: ClaimedAgent;
+  ai: ClaimedAi;
   assignment: Assignment;
 }
 
@@ -192,8 +172,7 @@ export interface SessionDelete {
   id: string;
   /** The todo that was deleted: the session's id. */
   todoId: string;
-  agentName: string;
-  /** The servers the agent reaches that have a `sessionDelete` hook, as JSON. */
+  /** The servers the AI config reaches that have a `sessionDelete` hook, as JSON. */
   mcpServers: string;
 }
 
@@ -214,11 +193,10 @@ export interface Telos {
 }
 
 const QUEUE = `query ($limit: Int) { runnerQueue(limit: $limit) { todoId laneId projectId } }`;
-/** What the runner reads of an agent, for a run. */
-const AGENT_FIELDS = `
-  id name baseUrl model remoteAgent apiKey prompt temperature maxTokens contextLength
-  maxToolIterations toolDiscovery toolSelectModel reasoningEffort reasoningReplay requestTimeoutSeconds maxRetries mcpServers mcpNotices
-  defaults {
+/** What the runner reads of the AI a run is worked with. */
+const AI_FIELDS = `
+  prompt mcpServers mcpNotices
+  config {
     baseUrl model remoteAgent apiKey temperature maxTokens contextLength
     maxToolIterations toolDiscovery toolSelectModel reasoningEffort reasoningReplay requestTimeoutSeconds maxRetries
   }
@@ -226,9 +204,9 @@ const AGENT_FIELDS = `
 const CLAIM = `mutation ($todoId: ID!, $laneId: ID!) {
   claimRun(todoId: $todoId, laneId: $laneId) {
     runId todoId token leaseExpiresAt turn opensSession
-    agent { ${AGENT_FIELDS} }
+    ai { ${AI_FIELDS} }
     assignment {
-      agentInstructions projectName projectDescription projectPrompt laneName
+      basePrompt projectName projectDescription projectPrompt laneName
       title brief acceptance report why notes reviews ruling
       artifacts { location action title }
     }
@@ -239,7 +217,7 @@ const HEARTBEAT = `mutation ($id: ID!, $events: [RunEventInput!], $prompt: RunPr
 }`;
 const PROBES = `query { runnerProbes { id server } }`;
 const FINISH_PROBE = `mutation ($id: ID!, $result: ProbeResultInput!) { finishProbe(id: $id, result: $result) }`;
-const SESSION_DELETES = `mutation ($limit: Int) { takeSessionDeletes(limit: $limit) { id todoId agentName mcpServers } }`;
+const SESSION_DELETES = `mutation ($limit: Int) { takeSessionDeletes(limit: $limit) { id todoId mcpServers } }`;
 const FINISH_SESSION_DELETE = `mutation ($id: ID!, $error: String) { finishSessionDelete(id: $id, error: $error) }`;
 /**
  * Events as the API takes them: `RunEventKind` is SCREAMING_CASE on the wire,
