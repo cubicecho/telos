@@ -1,3 +1,18 @@
+# [15.0.0](https://github.com/cubicecho/telos/compare/v14.0.0...v15.0.0) (2026-12-11)
+
+
+* feat!: replace agents with one AI config and lane prompts ([d366ded](https://github.com/cubicecho/telos/commit/d366dedadb2302a1e2f87b05e2a4492b3fbe6770))
+
+
+### BREAKING CHANGES
+
+* the agents and agent_defaults tables and their API are gone (Agent, agents,
+agentDefaults, setAgentDefaults*, setAgentApiKey, agentRoster, Lane.agentId, Run.agent,
+Agent.enabled), as is the MCP door's agents tool. Use aiConfig, setAiConfig, setAiConfigApiKey and
+Lane.promptId. agentInstructions and setAgentInstructions are now basePrompt and setBasePrompt; the
+claim carries ai { config prompt mcpServers mcpNotices } and assignment.basePrompt; accountSpend
+groups byModel instead of byAgent. Settings -> Agents links open Settings -> AI.
+
 # [14.0.0](https://github.com/cubicecho/telos/compare/v13.1.0...v14.0.0) (2026-12-11)
 
 
