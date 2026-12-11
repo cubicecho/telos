@@ -1,16 +1,42 @@
 import { useQuery } from '@apollo/client';
-import { Text, View } from 'react-native';
+import { useState } from 'react';
+import { View } from 'react-native';
+import { DialogLayout } from '@/components/dialog-layout';
+import { SettingRow } from '@/components/setting-row';
 import { Button } from '@/components/ui/button';
-import { Field, FieldContent, FieldDescription, FieldLegend, FieldSet, FieldTitle } from '@/components/ui/field';
 import { LoadState } from '@/components/ui/load-failure';
-import { Switch } from '@/components/ui/switch';
 import { McpToolsDocument } from '@/lib/graphql';
+import { type DoorTool, ToolSwitchList } from './tool-switch-list';
 
 /**
- * Which of telos's own tools an agent's runs have, one switch per tool of the
- * MCP door, as a key has (api-key-manager.tsx). Null is the run default:
- * every read, todos' dependencies, notes and recording artifacts; what the door
- * adds later follows it. A list is exactly the tools that are off.
+ * Whether a run has a tool. Null is the run default: every read, todos'
+ * dependencies, notes and recording artifacts; what the door adds later
+ * follows it. A list is exactly the tools that are off.
+ */
+const isOnFor = (toolsOff: readonly string[] | null) => (tool: DoorTool) =>
+  toolsOff === null ? tool.runDefault : !toolsOff.includes(tool.name);
+
+/**
+ * One line on which tools runs have, for the row the dialog opens from.
+ *
+ * @param tools - The tools a run may have, in door order.
+ * @param toolsOff - The AI config's list, or null for the defaults.
+ * @returns The line.
+ */
+export function runToolsSummary(tools: readonly DoorTool[], toolsOff: readonly string[] | null): string {
+  if (toolsOff === null) return 'The defaults: runs read the board, add todos and leave notes.';
+  const on = tools.filter(isOnFor(toolsOff));
+  if (on.length === tools.length) return 'Every tool is on.';
+  const readOnly = tools.filter((tool) => !tool.writes);
+  if (on.length === readOnly.length && on.every((tool) => !tool.writes)) return 'Read only.';
+  return `${on.length} of ${tools.length} tools on.`;
+}
+
+/**
+ * Which of telos's own tools runs have: a line saying so, and a dialog with a
+ * switch per tool of the MCP door, as a key has (api-key-manager.tsx). The
+ * switches change the form's value, which is saved with the rest of the AI
+ * config.
  *
  * A tool no run may have (`answer_todo`: a run could unblock itself) is not
  * shown. Whatever is switched on, a run writes only its own todo's tree and
@@ -25,66 +51,51 @@ export function RunToolsPicker({
 }) {
   const query = useQuery(McpToolsDocument);
   const tools = (query.data?.mcpTools ?? []).filter((tool) => tool.forRuns);
-  const isOn = (tool: (typeof tools)[number]) => (toolsOff === null ? tool.runDefault : !toolsOff.includes(tool.name));
+  const [choosing, setChoosing] = useState(false);
+  const isOn = isOnFor(toolsOff);
 
-  /** Saves the tools `on` leaves off, in door order, dropping names the door no longer has. */
-  function save(on: (tool: (typeof tools)[number]) => boolean) {
+  /** Keeps the tools `on` leaves off, in door order, dropping names the door no longer has. */
+  function keep(on: (tool: DoorTool) => boolean) {
     onChange(tools.filter((tool) => !on(tool)).map((tool) => tool.name));
   }
 
-  function flip(name: string, on: boolean) {
-    save((tool) => (tool.name === name ? on : isOn(tool)));
-  }
-
-  const groups = [
-    { legend: 'Reading', tools: tools.filter((tool) => !tool.writes) },
-    { legend: 'Writing', tools: tools.filter((tool) => tool.writes) },
-  ];
-
   return (
-    <View className="gap-2">
-      <Text className="font-medium text-foreground text-sm">Telos tools for its runs</Text>
-      <Text className="text-foreground/60 text-xs">
-        {toolsOff === null
-          ? 'The defaults: it reads the board, adds todos and leaves notes.'
-          : 'Chosen for this agent.'}{' '}
-        Whatever is on, a run changes only its own todo, the todos under it and the ones it made, and its todo's lane is
-        decided when the run finishes.
-      </Text>
-      <LoadState query={query} what="the MCP tools" count={tools.length} emptySlot={null} />
-      {tools.length === 0 ? null : (
-        <View className="flex-row flex-wrap gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={toolsOff === null}
-            onPress={() => onChange(null)}
-            content="Defaults"
-          />
-          <Button variant="outline" size="sm" onPress={() => save((tool) => !tool.writes)} content="Read only" />
-          <Button variant="outline" size="sm" onPress={() => onChange([])} content="All on" />
-        </View>
-      )}
-      {groups.map((group) =>
-        group.tools.length === 0 ? null : (
-          <FieldSet key={group.legend} className="gap-3">
-            <FieldLegend variant="label">{group.legend}</FieldLegend>
-            {group.tools.map((tool) => (
-              <Field key={tool.name} orientation="horizontal">
-                <Switch
-                  checked={isOn(tool)}
-                  onCheckedChange={(on) => flip(tool.name, on)}
-                  accessibilityLabel={tool.name}
+    <>
+      <SettingRow
+        title="Telos tools for runs"
+        description={tools.length === 0 ? undefined : runToolsSummary(tools, toolsOff)}
+        actionSlot={<Button variant="outline" size="sm" onPress={() => setChoosing(true)} content="Choose tools…" />}
+      />
+      <DialogLayout
+        open={choosing}
+        onOpenChange={setChoosing}
+        title="Telos tools for runs"
+        description="Saved with the AI config. Whatever is on, a run changes only its own todo, the todos under it and the ones it made, and its todo's lane is decided when the run finishes."
+        footerActionsSlot={<Button onPress={() => setChoosing(false)} content="Done" />}
+        contentSlot={
+          <View className="gap-4">
+            <LoadState query={query} what="the MCP tools" count={tools.length} emptySlot={null} />
+            {tools.length === 0 ? null : (
+              <View className="flex-row flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={toolsOff === null}
+                  onPress={() => onChange(null)}
+                  content="Defaults"
                 />
-                <FieldContent>
-                  <FieldTitle className="font-mono">{tool.name}</FieldTitle>
-                  <FieldDescription>{tool.description.split('\n')[0]}</FieldDescription>
-                </FieldContent>
-              </Field>
-            ))}
-          </FieldSet>
-        ),
-      )}
-    </View>
+                <Button variant="outline" size="sm" onPress={() => keep((tool) => !tool.writes)} content="Read only" />
+                <Button variant="outline" size="sm" onPress={() => onChange([])} content="All on" />
+              </View>
+            )}
+            <ToolSwitchList
+              tools={tools}
+              isOn={isOn}
+              onFlip={(name, on) => keep((tool) => (tool.name === name ? on : isOn(tool)))}
+            />
+          </View>
+        }
+      />
+    </>
   );
 }

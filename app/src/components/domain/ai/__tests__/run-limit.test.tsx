@@ -21,11 +21,12 @@ describe('RunLimit', () => {
       </MockedProvider>,
     );
 
-    const two = await screen.findByRole('button', { name: '2' });
-    await vi.waitFor(() => expect(two).toHaveAttribute('aria-pressed', 'true'));
-    await user.click(screen.getByRole('button', { name: '4' }));
+    const select = await screen.findByRole('combobox', { name: 'Runs at once' });
+    await vi.waitFor(() => expect(select).toHaveTextContent('2'));
+    await user.click(select);
+    await user.click(await screen.findByRole('option', { name: '4' }));
     await vi.waitFor(() => expect(set).toHaveBeenCalled());
-    expect(screen.getByRole('button', { name: '4' })).toHaveAttribute('aria-pressed', 'true');
+    await vi.waitFor(() => expect(screen.getByRole('combobox', { name: 'Runs at once' })).toHaveTextContent('4'));
   });
 
   it('shows a number set elsewhere as itself', async () => {
@@ -34,6 +35,7 @@ describe('RunLimit', () => {
         <RunLimit />
       </MockedProvider>,
     );
-    expect(await screen.findByRole('button', { name: '12' })).toHaveAttribute('aria-pressed', 'true');
+    const select = await screen.findByRole('combobox', { name: 'Runs at once' });
+    await vi.waitFor(() => expect(select).toHaveTextContent('12'));
   });
 });

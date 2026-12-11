@@ -8,15 +8,14 @@ import { useAi } from '@/lib/ai';
 import { describeError } from '@/lib/errors';
 import { AiStateDocument, SetAiEnabledDocument, SetInstanceAiEnabledDocument } from '@/lib/graphql';
 import { AiConfigForm } from './ai-config-form';
-import { ApiKeyManager } from './api-key-manager';
 import { RunLimit } from './run-limit';
 import { RunRetention } from './run-retention';
 
 /**
- * The AI switches, the AI config every run uses, and the API keys an MCP
- * client signs in with. The MCP servers runs reach and the prompts lanes give
- * them have tabs of their own on the settings screen, there only while AI is on.
- * An admin also sees how many runs the instance works at once.
+ * The AI switches, with the instance's run limit (an admin's) and how long the
+ * account keeps finished runs beside them, then the AI config every run uses.
+ * The MCP servers runs reach, the prompts lanes give them and the API keys MCP
+ * clients sign in with have tabs of their own, there only while AI is on.
  *
  * An admin sees the instance's switch first, whenever the server offers AI.
  * Everyone else sees this card only once the instance has AI on. Off at the
@@ -69,11 +68,12 @@ export function AiSettings() {
         title="AI"
         description="Off unless you turn it on. Each project has its own switch as well."
         contentSlot={
-          <View className="gap-3">
+          <View className="gap-4">
             {adminSwitch ? (
               <SettingRow
                 title="AI on this instance"
                 description="For everyone on this server; only admins see this. Turned off, no account can use AI, the MCP endpoint closes, and any run is stopped."
+                descriptionPlacement="popover"
                 actionSlot={
                   <Switch
                     checked={ai.instance}
@@ -87,7 +87,8 @@ export function AiSettings() {
             {ai.instance ? (
               <SettingRow
                 title="Use AI on this account"
-                description="Lets AI clients reach your projects with an API key. Turned off, every key stops working and nothing AI is shown; your todos, notes and history are untouched."
+                description="Turned off, every API key stops working and nothing AI is shown; your todos, notes and history are untouched."
+                descriptionPlacement="popover"
                 actionSlot={
                   <Switch
                     checked={ai.account}
@@ -103,17 +104,12 @@ export function AiSettings() {
                 {error}
               </Text>
             ) : null}
+            {ai.on && ai.admin ? <RunLimit /> : null}
+            {ai.on ? <RunRetention /> : null}
           </View>
         }
       />
-      {ai.on ? (
-        <>
-          {ai.admin ? <RunLimit /> : null}
-          <AiConfigForm />
-          <ApiKeyManager />
-          <RunRetention />
-        </>
-      ) : null}
+      {ai.on ? <AiConfigForm /> : null}
     </>
   );
 }

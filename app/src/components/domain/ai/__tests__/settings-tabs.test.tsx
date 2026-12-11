@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import SettingsScreen from '../../../../../app/(app)/settings';
 
 // Settings is tabbed: General always; AI once there is anything to switch; and
-// MCP servers and Prompts only with AI on, since there is nothing to set up in
+// MCP servers, Prompts and API keys only with AI on, since there is nothing to set up in
 // them before. A link to a tab that is not there lands on General, and an old
 // link to Agents lands on AI, where the AI config is now.
 
@@ -21,6 +21,7 @@ vi.mock('@/lib/ai', () => ({ useAi: () => state.ai }));
 vi.mock('@/components/domain/ai/ai-settings', () => ({
   AiSettings: () => 'AI switches',
 }));
+vi.mock('@/components/domain/ai/api-key-manager', () => ({ ApiKeyManager: () => 'API keys list' }));
 vi.mock('@/components/domain/ai/mcp-server-manager', () => ({ McpServerManager: () => 'MCP servers list' }));
 vi.mock('@/components/domain/ai/prompt-settings', () => ({ PromptSettings: () => 'Prompt forms' }));
 vi.mock('@/components/domain/label/label-manager', () => ({ LabelManager: () => 'Labels' }));
@@ -49,13 +50,14 @@ describe('the settings tabs', () => {
     expect(screen.getByRole('tab', { name: 'General' })).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('add MCP servers and Prompts once AI is on, and send an old Agents link to AI', () => {
+  it('add MCP servers, Prompts and API keys once AI is on, and send an old Agents link to AI', () => {
     open('agents', { on: true, settings: true });
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
       'General',
       'AI',
       'MCP servers',
       'Prompts',
+      'API keys',
     ]);
     expect(screen.getByRole('tab', { name: 'AI' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByText(/AI switches/)).toBeInTheDocument();
@@ -69,6 +71,11 @@ describe('the settings tabs', () => {
   it('open the Prompts tab from its link', () => {
     open('prompts', { on: true, settings: true });
     expect(screen.getByText(/Prompt forms/)).toBeInTheDocument();
+  });
+
+  it('open the API keys tab from its link', () => {
+    open('keys', { on: true, settings: true });
+    expect(screen.getByText(/API keys list/)).toBeInTheDocument();
   });
 
   it('open the Prompts tab from an old link to Context', () => {

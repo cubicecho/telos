@@ -1,17 +1,21 @@
 import { useMutation, useQuery } from '@apollo/client';
-import { useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import type { AiConfigFieldsFragment } from '@/__generated__/graphql';
 import { useAppForm } from '@/components/app-form';
 import { CardLayout } from '@/components/card-layout';
+import { Collapsible } from '@/components/collapsible';
 import { DialogLayout } from '@/components/dialog-layout';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Form } from '@/components/ui/form';
+import { FieldRow, Form } from '@/components/ui/form';
 import { LoadState } from '@/components/ui/load-failure';
 import {
   type ConfigDraft,
+  type ConfigGroup,
   fromConfigDraft,
+  groupSummary,
+  groupsInError,
   type LayerDraft,
   layerHints,
   remoteModel,
@@ -23,7 +27,6 @@ import {
   BASE_URL_HELP,
   type EndpointModel,
   EndpointStatus,
-  FormGroupTitle,
   ModelField,
   remoteAgentOfPick,
   useEndpointModels,
@@ -66,6 +69,7 @@ export function AiConfigForm() {
       level={2}
       title="AI config"
       description="The model every run uses, and what runs may reach. A blank field is the built-in default; zero is a value."
+      descriptionPlacement="popover"
       actionSlot={
         config ? (
           <View className="flex-row items-center gap-2">
@@ -138,24 +142,29 @@ function ConfigFields({ config }: { config: AiConfigFieldsFragment }) {
   }
 
   const failure = error ?? keyState.error;
-  const numbers = (group: NumberGroup, isOwnedRemotely: (name: keyof LayerDraft) => boolean) => (
-    <View className="flex-row flex-wrap gap-4">
-      {numbersIn(group).map((spec) => (
-        <View key={spec.name} className="min-w-[160px] flex-1">
-          <form.AppField name={spec.name} validators={{ onChange: spec.rule }}>
-            {(field) => (
-              <field.InputField
-                label={spec.label}
-                inputMode={spec.inputMode}
-                placeholder={hints[spec.name]}
-                disabled={isOwnedRemotely(spec.name)}
-              />
-            )}
-          </form.AppField>
-        </View>
-      ))}
-    </View>
-  );
+  const [opened, setOpened] = useState<ReadonlySet<ConfigGroup>>(new Set());
+  const toggle = (group: ConfigGroup, open: boolean) =>
+    setOpened((current) => {
+      const next = new Set(current);
+      if (open) next.add(group);
+      else next.delete(group);
+      return next;
+    });
+
+  /** The numbers in a group, side by side while there is room. */
+  const numbers = (group: NumberGroup, isOwnedRemotely: (name: keyof LayerDraft) => boolean) =>
+    numbersIn(group).map((spec) => (
+      <form.AppField key={spec.name} name={spec.name} validators={{ onChange: spec.rule }}>
+        {(field) => (
+          <field.InputField
+            label={spec.label}
+            inputMode={spec.inputMode}
+            placeholder={hints[spec.name]}
+            disabled={isOwnedRemotely(spec.name)}
+          />
+        )}
+      </form.AppField>
+    ));
   /**
    * Takes what the model's entry says: whether it is a remote agent,
    * null with no model, and its context length, which a remote agent's card
@@ -175,115 +184,171 @@ function ConfigFields({ config }: { config: AiConfigFieldsFragment }) {
 
   return (
     <form.AppForm>
-      {/* One string, the remote agent's model, or null. */}
-      <form.Subscribe selector={(state) => remoteModel(state.values)}>
-        {(runsRemote) => {
+      {/* The remote agent's model or null, and the groups holding a field that is in error. */}
+      <form.Subscribe
+        selector={(state) => ({
+          runsRemote: remoteModel(state.values),
+          values: state.values,
+          erring: groupsInError(state.fieldMeta),
+        })}
+      >
+        {({ runsRemote, values, erring }) => {
           const isRemote = runsRemote !== null;
           const isOwnedRemotely = (name: keyof LayerDraft) => isRemote && REMOTE_AGENT_FIELDS.has(name);
           const card = endpoint.models?.find((entry) => entry.id === runsRemote);
+          // A group with a field in error opens, so the error is never folded away.
+          const group = (name: ConfigGroup, title: string, contentSlot: ReactNode) => (
+            <Collapsible
+              title={title}
+              description={groupSummary(values, name)}
+              open={opened.has(name) || erring.has(name)}
+              onOpenChange={(open) => toggle(name, open)}
+              contentSlot={<View className="gap-4">{contentSlot}</View>}
+            />
+          );
           return (
-            <Form className="gap-4">
-              <FormGroupTitle title="Endpoint" description="Where every run's model is." />
-              <form.AppField name="baseUrl" listeners={{ onBlur: () => askModels() }}>
-                {(field) => <field.InputField label="Base URL" type="url" placeholder="http://localhost:11434/v1" />}
-              </form.AppField>
-              <Text className="-mt-2 text-foreground/60 text-xs">{BASE_URL_HELP}</Text>
-              <form.AppField name="apiKey" listeners={{ onBlur: () => askModels() }}>
-                {(field) => (
-                  <field.PasswordField
-                    label="API key"
-                    placeholder={
-                      config.hasApiKey
-                        ? 'A key is set: leave blank to keep it'
-                        : 'Optional. Local servers such as Ollama need none.'
-                    }
-                  />
-                )}
-              </form.AppField>
-              <form.Subscribe selector={(state) => state.values.baseUrl}>
-                {(baseUrl) => (
-                  <EndpointStatus
-                    endpoint={endpoint}
-                    canLoad={Boolean(baseUrl.trim())}
-                    onLoad={() => askModels(true)}
-                  />
-                )}
-              </form.Subscribe>
+            <Form className="gap-6">
+              <View className="gap-4">
+                <FieldRow
+                  contentSlot={
+                    <>
+                      <form.AppField name="baseUrl" listeners={{ onBlur: () => askModels() }}>
+                        {(field) => (
+                          <field.InputField
+                            label="Base URL"
+                            type="url"
+                            placeholder="http://localhost:11434/v1"
+                            description={BASE_URL_HELP}
+                            descriptionPlacement="popover"
+                          />
+                        )}
+                      </form.AppField>
+                      <form.AppField name="apiKey" listeners={{ onBlur: () => askModels() }}>
+                        {(field) => (
+                          <field.PasswordField
+                            label="API key"
+                            placeholder={
+                              config.hasApiKey ? 'Set: leave blank to keep it' : 'Optional. Ollama needs none.'
+                            }
+                          />
+                        )}
+                      </form.AppField>
+                    </>
+                  }
+                />
+                <form.Subscribe selector={(state) => state.values.baseUrl}>
+                  {(baseUrl) => (
+                    <EndpointStatus
+                      endpoint={endpoint}
+                      canLoad={Boolean(baseUrl.trim())}
+                      onLoad={() => askModels(true)}
+                    />
+                  )}
+                </form.Subscribe>
+                <form.AppField name="model">
+                  {() => (
+                    <ModelField
+                      label="Model"
+                      models={endpoint.models}
+                      blankLabel="None"
+                      placeholder="qwen3:14b"
+                      description={card?.description ?? undefined}
+                      onPick={pickModel}
+                    />
+                  )}
+                </form.AppField>
+                {isRemote ? <Text className="text-foreground/60 text-sm">{REMOTE_AGENT_HELP}</Text> : null}
+              </View>
 
-              <FormGroupTitle title="Model" />
-              <form.AppField name="model">
-                {() => (
-                  <ModelField
-                    label="Model"
-                    models={endpoint.models}
-                    blankLabel="None"
-                    placeholder="qwen3:14b"
-                    onPick={pickModel}
-                  />
+              <View className="gap-4">
+                {group(
+                  'sampling',
+                  'Sampling and reasoning',
+                  <>
+                    <FieldRow perRow={3} contentSlot={numbers('model', isOwnedRemotely)} />
+                    <FieldRow
+                      contentSlot={
+                        <>
+                          <form.AppField name="reasoningEffort">
+                            {(field) => (
+                              <field.SelectField
+                                label="Reasoning effort"
+                                options={effortOptions(hints.reasoningEffort, field.state.value)}
+                                disabled={isOwnedRemotely('reasoningEffort')}
+                                description={EFFORT_HELP}
+                                descriptionPlacement="popover"
+                              />
+                            )}
+                          </form.AppField>
+                          <form.AppField name="reasoningReplay">
+                            {(field) => (
+                              <field.SelectField
+                                label="Send thinking back"
+                                options={replayOptions(hints.reasoningReplay)}
+                                disabled={isOwnedRemotely('reasoningReplay')}
+                                description={REPLAY_HELP}
+                                descriptionPlacement="popover"
+                              />
+                            )}
+                          </form.AppField>
+                        </>
+                      }
+                    />
+                  </>,
                 )}
-              </form.AppField>
-              {card?.description ? <Text className="-mt-2 text-foreground/60 text-xs">{card.description}</Text> : null}
-              {isRemote ? <Text className="-mt-2 text-foreground/60 text-xs">{REMOTE_AGENT_HELP}</Text> : null}
-              {numbers('model', isOwnedRemotely)}
-              <form.AppField name="reasoningEffort">
-                {(field) => (
-                  <field.SelectField
-                    label="Reasoning effort"
-                    options={effortOptions(hints.reasoningEffort, field.state.value)}
-                    disabled={isOwnedRemotely('reasoningEffort')}
-                  />
+                {group(
+                  'tools',
+                  'Tools',
+                  <>
+                    {isRemote ? (
+                      <Text className="text-foreground/60 text-sm">
+                        A remote agent loads and picks from its tools itself. {REMOTE_ITERATIONS_HELP}
+                      </Text>
+                    ) : null}
+                    <form.AppField name="mcpServerSlugs">
+                      {(field) => (
+                        <McpServerPicker slugs={field.state.value} onChange={(next) => field.handleChange(next)} />
+                      )}
+                    </form.AppField>
+                    <form.AppField name="toolsOff">
+                      {(field) => (
+                        <RunToolsPicker toolsOff={field.state.value} onChange={(next) => field.handleChange(next)} />
+                      )}
+                    </form.AppField>
+                    <FieldRow
+                      perRow={3}
+                      contentSlot={
+                        <>
+                          {numbers('tools', isOwnedRemotely)}
+                          <form.AppField name="toolDiscovery">
+                            {(field) => (
+                              <field.SelectField
+                                label="Tool discovery"
+                                options={discoveryOptions(hints.toolDiscovery)}
+                                disabled={isOwnedRemotely('toolDiscovery')}
+                                description={DISCOVERY_HELP}
+                                descriptionPlacement="popover"
+                              />
+                            )}
+                          </form.AppField>
+                          <form.AppField name="toolSelectModel">
+                            {() => (
+                              <ModelField
+                                label="Tool selection model"
+                                models={endpoint.models}
+                                blankLabel="None"
+                                placeholder={hints.toolSelectModel}
+                                disabled={isOwnedRemotely('toolSelectModel')}
+                              />
+                            )}
+                          </form.AppField>
+                        </>
+                      }
+                    />
+                  </>,
                 )}
-              </form.AppField>
-              <Text className="-mt-2 text-foreground/60 text-xs">{EFFORT_HELP}</Text>
-              <form.AppField name="reasoningReplay">
-                {(field) => (
-                  <field.SelectField
-                    label="Send thinking back to the model"
-                    options={replayOptions(hints.reasoningReplay)}
-                    disabled={isOwnedRemotely('reasoningReplay')}
-                  />
-                )}
-              </form.AppField>
-              <Text className="-mt-2 text-foreground/60 text-xs">{REPLAY_HELP}</Text>
-
-              <FormGroupTitle
-                title="Tools"
-                description={isRemote ? 'A remote agent loads and picks from its tools itself.' : undefined}
-              />
-              <form.AppField name="mcpServerSlugs">
-                {(field) => <McpServerPicker slugs={field.state.value} onChange={(next) => field.handleChange(next)} />}
-              </form.AppField>
-              <form.AppField name="toolsOff">
-                {(field) => (
-                  <RunToolsPicker toolsOff={field.state.value} onChange={(next) => field.handleChange(next)} />
-                )}
-              </form.AppField>
-              {numbers('tools', isOwnedRemotely)}
-              {isRemote ? <Text className="-mt-2 text-foreground/60 text-xs">{REMOTE_ITERATIONS_HELP}</Text> : null}
-              <form.AppField name="toolDiscovery">
-                {(field) => (
-                  <field.SelectField
-                    label="Tool discovery"
-                    options={discoveryOptions(hints.toolDiscovery)}
-                    disabled={isOwnedRemotely('toolDiscovery')}
-                  />
-                )}
-              </form.AppField>
-              <Text className="-mt-2 text-foreground/60 text-xs">{DISCOVERY_HELP}</Text>
-              <form.AppField name="toolSelectModel">
-                {() => (
-                  <ModelField
-                    label="Tool selection model"
-                    models={endpoint.models}
-                    blankLabel="None"
-                    placeholder={hints.toolSelectModel}
-                    disabled={isOwnedRemotely('toolSelectModel')}
-                  />
-                )}
-              </form.AppField>
-
-              <FormGroupTitle title="Requests" />
-              {numbers('requests', isOwnedRemotely)}
+                {group('requests', 'Requests', <FieldRow contentSlot={numbers('requests', isOwnedRemotely)} />)}
+              </View>
 
               <View className="flex-row items-center justify-end gap-3">
                 {failure ? (

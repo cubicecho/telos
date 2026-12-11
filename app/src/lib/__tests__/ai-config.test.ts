@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { effortOptions, replayOptions } from '@/components/domain/ai/model-settings-fields';
-import { fromConfigDraft, fromLayerDraft, remoteModel, toConfigDraft, toLayerDraft } from '../ai-config';
+import {
+  fromConfigDraft,
+  fromLayerDraft,
+  groupSummary,
+  groupsInError,
+  remoteModel,
+  toConfigDraft,
+  toLayerDraft,
+} from '../ai-config';
 
 // Reasoning effort is a choice like tool discovery: the built-in default
 // ("inherit" in the draft), or a level, with "off" a level of its own.
@@ -59,5 +67,34 @@ describe('the AI config draft', () => {
     expect(remoteModel({ model: 'triage', remoteAgent: true })).toBe('triage');
     expect(remoteModel({ model: 'qwen3:14b', remoteAgent: false })).toBeNull();
     expect(remoteModel({ model: null, remoteAgent: null })).toBeNull();
+  });
+});
+
+describe('what a folded group of the AI config says', () => {
+  const blank = toConfigDraft(null);
+
+  it('says Defaults while nothing in it is set', () => {
+    for (const group of ['sampling', 'tools', 'requests'] as const) expect(groupSummary(blank, group)).toBe('Defaults');
+  });
+
+  it('names each setting that is not the default, zero among them', () => {
+    expect(
+      groupSummary({ ...blank, temperature: '0', reasoningEffort: 'off', reasoningReplay: 'tool-loop' }, 'sampling'),
+    ).toBe('Temperature 0 · reasoning off · thinking sent back during tool calls');
+    expect(groupSummary({ ...blank, mcpServerSlugs: [], toolsOff: [], toolDiscovery: 'on' }, 'tools')).toBe(
+      'No MCP servers · Telos tools chosen · tool discovery on',
+    );
+    expect(groupSummary({ ...blank, requestTimeoutSeconds: '30', maxRetries: '1' }, 'requests')).toBe(
+      '30s timeout · 1 retry',
+    );
+  });
+
+  it('opens the groups holding a field in error, and only those', () => {
+    const groups = groupsInError({
+      temperature: { errors: ['Must be at most 2.'] },
+      maxRetries: { errors: [] },
+      baseUrl: { errors: ['Not a URL.'] },
+    });
+    expect([...groups]).toEqual(['sampling']);
   });
 });

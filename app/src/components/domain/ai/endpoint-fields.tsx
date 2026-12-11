@@ -1,5 +1,5 @@
 import { useLazyQuery } from '@apollo/client';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -143,6 +143,7 @@ export function EndpointStatus({
  * @param blankLabel - What the blank choice says: what it inherits, or that it is off.
  * @param placeholder - The text box's, for the same.
  * @param disabled - Whether it cannot be changed here.
+ * @param description - A line on the model, under the field: a remote agent's card, say.
  * @param onPick - Told each time the value moves: the list's entry for it, for its context
  * length and whether it is a remote agent, or null for one the list does not have; and the value.
  */
@@ -152,6 +153,7 @@ export function ModelField({
   blankLabel,
   placeholder,
   disabled,
+  description,
   onPick,
 }: {
   label: string;
@@ -159,6 +161,7 @@ export function ModelField({
   blankLabel: string;
   placeholder?: string;
   disabled?: boolean;
+  description?: ReactNode;
   onPick?: (model: EndpointModel | null, value: string) => void;
 }) {
   // Null once the list's blank row is chosen, which is what `clearable` writes.
@@ -192,6 +195,7 @@ export function ModelField({
     return (
       <FieldWrapper
         label={label}
+        description={description}
         disabled={disabled}
         controlSlot={
           <Input
@@ -213,19 +217,8 @@ export function ModelField({
       searchPlaceholder="Find or type a model…"
       clearable
       emptyLabel={blankLabel}
+      description={description}
       disabled={disabled}
     />
-  );
-}
-
-/** A heading between a form's groups of fields. */
-export function FormGroupTitle({ title, description }: { title: string; description?: string }) {
-  return (
-    <View className="gap-0.5 pt-2">
-      <Text role="heading" aria-level={3} className="font-medium text-foreground text-sm">
-        {title}
-      </Text>
-      {description ? <Text className="text-foreground/60 text-xs">{description}</Text> : null}
-    </View>
   );
 }

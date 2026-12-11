@@ -9,12 +9,10 @@ import { EmptyState } from '@/components/empty-state';
 import { List } from '@/components/list';
 import { ListItem } from '@/components/list-item';
 import { Button } from '@/components/ui/button';
-import { Field, FieldContent, FieldDescription, FieldLegend, FieldSet, FieldTitle } from '@/components/ui/field';
 import { Form } from '@/components/ui/form';
 import { KeyRound, Plus, Settings, Trash2 } from '@/components/ui/icons';
 import { LoadState } from '@/components/ui/load-failure';
 import { SecretReveal } from '@/components/ui/secret-reveal';
-import { Switch } from '@/components/ui/switch';
 import { formatShortDate } from '@/lib/dates';
 import { describeError } from '@/lib/errors';
 import {
@@ -24,6 +22,7 @@ import {
   McpToolsDocument,
   SetApiKeyToolsDocument,
 } from '@/lib/graphql';
+import { type DoorTool, ToolSwitchList } from './tool-switch-list';
 
 /** The expiry options are in days; better-auth takes seconds. */
 const DAY_SECONDS = 24 * 60 * 60;
@@ -160,12 +159,6 @@ function describeKey(key: KeyRow): string {
   return parts.join(' · ');
 }
 
-interface McpTool {
-  name: string;
-  description: string;
-  writes: boolean;
-}
-
 /**
  * A key's switches, one per tool of the MCP door. A tool that is off is not
  * listed to the key and the server refuses it. Each switch saves as it is
@@ -178,7 +171,7 @@ function KeyToolsDialog({ apiKey, onOpenChange }: { apiKey: KeyRow | null; onOpe
   const toolsQuery = useQuery(McpToolsDocument, { skip: apiKey === null });
   const [setTools, { loading }] = useMutation(SetApiKeyToolsDocument);
   const [error, setError] = useState<string | null>(null);
-  const tools: readonly McpTool[] = toolsQuery.data?.mcpTools ?? [];
+  const tools: readonly DoorTool[] = toolsQuery.data?.mcpTools ?? [];
   const off = new Set(apiKey?.toolsOff ?? []);
 
   useEffect(() => {
@@ -207,11 +200,6 @@ function KeyToolsDialog({ apiKey, onOpenChange }: { apiKey: KeyRow | null; onOpe
     else next.add(name);
     return save(next);
   }
-
-  const groups = [
-    { legend: 'Reading', tools: tools.filter((tool) => !tool.writes) },
-    { legend: 'Writing', tools: tools.filter((tool) => tool.writes) },
-  ];
 
   return (
     <DialogLayout
@@ -242,27 +230,12 @@ function KeyToolsDialog({ apiKey, onOpenChange }: { apiKey: KeyRow | null; onOpe
               />
             </View>
           )}
-          {groups.map((group) =>
-            group.tools.length === 0 ? null : (
-              <FieldSet key={group.legend} className="gap-3">
-                <FieldLegend variant="label">{group.legend}</FieldLegend>
-                {group.tools.map((tool) => (
-                  <Field key={tool.name} orientation="horizontal">
-                    <Switch
-                      checked={!off.has(tool.name)}
-                      onCheckedChange={(on) => flip(tool.name, on)}
-                      disabled={loading}
-                      accessibilityLabel={tool.name}
-                    />
-                    <FieldContent>
-                      <FieldTitle className="font-mono">{tool.name}</FieldTitle>
-                      <FieldDescription>{tool.description.split('\n')[0]}</FieldDescription>
-                    </FieldContent>
-                  </Field>
-                ))}
-              </FieldSet>
-            ),
-          )}
+          <ToolSwitchList
+            tools={tools}
+            isOn={(tool) => !off.has(tool.name)}
+            onFlip={(name, on) => void flip(name, on)}
+            disabled={loading}
+          />
         </View>
       }
     />

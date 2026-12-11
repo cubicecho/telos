@@ -32,7 +32,7 @@ export default function OverviewScreen() {
               <EmptyState
                 iconSlot={<List />}
                 title="No projects yet"
-                description="Make one from the sidebar, and its todos show up here."
+                description="Make one with New project, and its todos show up here."
               />
             }
           />

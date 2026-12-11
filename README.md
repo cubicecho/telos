@@ -247,8 +247,8 @@ every level:
    `AI_ENABLED=false`.
 2. **The account**: Settings → AI. Off, the account's API keys stop working and
    nothing the runner does touches its rows. On, the AI tab shows your **AI
-   config** (the model every run uses), and Settings gains two tabs: **MCP
-   servers** and **Prompts**.
+   config** (the model every run uses) and how long finished runs are kept, and
+   Settings gains three tabs: **MCP servers**, **Prompts** and **API keys**.
 3. **The project**: its AI switch, in **Edit project**. Off, the project takes no requests and its
    lanes sit idle.
    Under it is a second switch, **auto-run**: whether the project's lanes
@@ -260,7 +260,7 @@ every level:
 4. **The todo**: "AI ignores this". The runner leaves it alone.
 
 With AI on there are two doors in. **`/mcp`** is for your own agents (Claude
-Code and the like): with an API key from Settings they can read the board and
+Code and the like): with an API key from Settings → API keys they can read the board and
 what happened on it (lanes, runs and their logs, history, notes, blockers,
 spend, artifacts and templates), and
 work it: make and rename projects, add, edit, move, retry, run, stop, archive,
