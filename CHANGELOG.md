@@ -1,3 +1,15 @@
+# [14.0.0](https://github.com/cubicecho/telos/compare/v13.1.0...v14.0.0) (2026-12-11)
+
+
+* feat!: remove following GitHub projects ([b7878d6](https://github.com/cubicecho/telos/commit/b7878d683f6d421ace4cd1826e0a3f1d9c9fd367))
+
+
+### BREAKING CHANGES
+
+* setGithubToken, removeGithubConnection, followGithubProject, syncProject,
+githubConnection, githubProjects and githubFields are gone, as are the github* fields on Project, Lane
+and Todo, Lane.retiredAt, and the GITHUB_API_URL setting. Followed projects become ordinary projects.
+
 # [13.1.0](https://github.com/cubicecho/telos/compare/v13.0.0...v13.1.0) (2026-12-10)
 
 
