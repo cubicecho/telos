@@ -17,7 +17,6 @@ import {
   serverUrl,
   smtpConfigured,
 } from './core/config.ts';
-import { startGithubSync } from './github/sync.ts';
 import { ai, schema } from './graphql/schema.ts';
 import { createApp } from './http/app.ts';
 import { stopOnSignals } from './http/shutdown.ts';
@@ -65,8 +64,6 @@ let runner: EmbeddedRunner | undefined;
 // Old runs go whenever AI does; without it there are none to prune. The change
 // feed's old tombstones go either way.
 const stopPruning = startPruning(db, { runs: ai });
-// Projects that follow a GitHub project are pulled every few minutes.
-const stopGithubSync = startGithubSync(db);
 
 const { version } = JSON.parse(readFileSync(join(__dirname, '../package.json'), 'utf8')) as { version: string };
 const { app, mcp } = createApp({ db, auth, schema, ai, version, staticDir });
@@ -109,7 +106,6 @@ const httpServer = app.listen(PORT, '0.0.0.0', () => {
 stopOnSignals(httpServer, {
   before: async () => {
     stopPruning?.();
-    stopGithubSync();
     await runner?.stop().catch((error: unknown) => console.error('[runner] stop failed:', error));
   },
   after: async () => {

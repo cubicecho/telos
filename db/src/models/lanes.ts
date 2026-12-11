@@ -54,12 +54,6 @@ export const lanes = pgTable(
     // it up and leaves it for a person. The count starts over whenever a
     // person moves it.
     maxAttempts: integer('max_attempts').notNull().default(3),
-    // In a project that follows GitHub, the option this lane is, on the project's lanes' field. Null
-    // for the "No status" lane, and in a project kept only in telos. Written by the sync only.
-    githubOptionId: text('github_option_id'),
-    // When the sync retired this lane because its option went from GitHub. A retired lane keeps its
-    // agent and routes, holds no todos and is not shown. Written by the sync only.
-    retiredAt: timestamp('retired_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -74,7 +68,6 @@ export const lanes = pgTable(
     // At most one done lane per project — "done" has to name a single column
     // for the checkbox to know where to send a todo it ticks.
     uniqueIndex('uq_lanes_project_done').on(t.projectId).where(sql`is_done`),
-    uniqueIndex('uq_lanes_project_github_option').on(t.projectId, t.githubOptionId),
   ],
 );
 

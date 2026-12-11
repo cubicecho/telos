@@ -231,28 +231,6 @@ describe('TodoFormDialog', () => {
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
   });
 
-  it('shows a GitHub todo’s title and description without sending them', async () => {
-    const user = userEvent.setup();
-    const pulled = { ...TODO, notes: 'The body on GitHub  ', githubItemId: 'PVTI_1' };
-    const saved = vi.fn(() => ({
-      data: { updateTodo: { __typename: 'Todo', id: TODO.id, aiIgnored: false, dueAt: null, acceptance: 'Dry' } },
-    }));
-    const onOpenChange = open(pulled, [
-      {
-        request: { query: UpdateTodoDocument, variables: { id: TODO.id, set: { acceptance: 'Dry', dueAt: null } } },
-        result: saved,
-      },
-    ]);
-
-    expect(screen.getByLabelText('Title')).toBeDisabled();
-    expect(screen.getByLabelText('Description')).toBeDisabled();
-    await user.type(screen.getByLabelText('Acceptance criteria'), 'Dry');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-
-    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
-    expect(saved).toHaveBeenCalled();
-  });
-
   it('shows nothing of AI, and sends no AI flag, while the account has it off', async () => {
     const user = userEvent.setup();
     // `aiIgnored` absent from `set`: a mock with it would not match.

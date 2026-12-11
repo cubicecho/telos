@@ -153,16 +153,6 @@ export function serverUrl(): string {
 }
 
 /**
- * Where GitHub's API is: github.com's unless `GITHUB_API_URL` names another, such as a GitHub Enterprise
- * Server's `https://<host>/api/v3`, or a test's fake.
- *
- * @returns The API's base URL, without a trailing slash.
- */
-export function githubApiUrl(): string {
-  return process.env.GITHUB_API_URL?.trim().replace(/\/+$/, '') || 'https://api.github.com';
-}
-
-/**
  * Whether this is a production run: preflight is stricter, and GraphiQL is off.
  *
  * @returns true when `NODE_ENV` is "production".

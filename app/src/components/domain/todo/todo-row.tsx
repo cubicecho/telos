@@ -5,7 +5,6 @@ import { Archive, Ellipsis } from '@/components/app-icons';
 import { AiIgnoredBadge } from '@/components/domain/ai/ai-ignored-badge';
 import type { LiveRun } from '@/components/domain/ai/project-activity';
 import { LiveDot } from '@/components/domain/ai/run-log';
-import { GithubLink } from '@/components/domain/github/github-link';
 import { LabelBadge, type LabelSummary } from '@/components/domain/label/label-badge';
 import { LabelMenuItems } from '@/components/domain/label/label-picker';
 import { LaneBadge } from '@/components/domain/lane/lane-badge';
@@ -14,7 +13,7 @@ import { useMoveTodo } from '@/components/domain/lane/use-move-todo';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { isTyping, matchesChord } from '@/components/ui/hotkey';
-import { ExternalLink, Pencil } from '@/components/ui/icons';
+import { Pencil } from '@/components/ui/icons';
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/components/ui/menu';
 import { bumpProjectCounts, type CachedLane, laneForCompletion, updateProjectTodos } from '@/lib/cache';
 import { describeError } from '@/lib/errors';
@@ -32,7 +31,7 @@ import { cn, HOVER_REVEAL } from '@/lib/utils';
 import { DependencyMenuItems } from './dependency-picker';
 import { DueBadge } from './due-badge';
 import { TodoFormDialog } from './todo-form-dialog';
-import { fromGithub, type TodoSummary } from './types';
+import type { TodoSummary } from './types';
 
 /** A section's name inside the row's ⋯ menu: quieter than the rows it heads. */
 const MENU_HEADING = 'px-2 pt-1.5 pb-1 font-medium text-foreground/60 text-xs';
@@ -52,7 +51,6 @@ export function TodoRow({
   live?: LiveRun | undefined;
 }) {
   const [editing, setEditing] = useState(false);
-  const pulled = fromGithub(todo);
   const [actionError, setActionError] = useState<string | null>(null);
 
   // Nothing here refetches. Completing and deleting are arithmetic the client
@@ -189,18 +187,15 @@ export function TodoRow({
       className="group rounded-lg border border-foreground/10 bg-secondary px-3 py-2.5"
     >
       <View className="flex-row items-start gap-3">
-        {/* A todo from GitHub is completed there: its lane says whether it is done. */}
-        {pulled ? null : (
-          <Checkbox
-            checked={done}
-            // A blocked todo's checkbox is disabled rather than hidden: the row
-            // still says why, and the affordance stays where the eye expects it.
-            disabled={todo.isBlocked && !done}
-            onCheckedChange={toggleDone}
-            accessibilityLabel={done ? `Reopen ${todo.title}` : `Complete ${todo.title}`}
-            className="mt-0.5"
-          />
-        )}
+        <Checkbox
+          checked={done}
+          // A blocked todo's checkbox is disabled rather than hidden: the row
+          // still says why, and the affordance stays where the eye expects it.
+          disabled={todo.isBlocked && !done}
+          onCheckedChange={toggleDone}
+          accessibilityLabel={done ? `Reopen ${todo.title}` : `Complete ${todo.title}`}
+          className="mt-0.5"
+        />
 
         <View className="min-w-0 flex-1">
           {/* The lane sits with the title rather than below it, so the list
@@ -227,15 +222,6 @@ export function TodoRow({
             <DueBadge dueAt={todo.dueAt} done={done} className="mt-px" />
             {todo.lane && !todo.lane.isDone ? <LaneBadge lane={todo.lane} className="mt-px" /> : null}
             <AiIgnoredBadge ignored={todo.aiIgnored} className="mt-px" />
-            {todo.githubUrl ? (
-              <GithubLink
-                url={todo.githubUrl}
-                label={`Open “${todo.title}” on GitHub`}
-                className="mt-0.5 text-foreground/60 hover:text-foreground"
-              >
-                <ExternalLink className="h-3.5 w-3.5" />
-              </GithubLink>
-            ) : null}
           </View>
 
           {/* The same line the board card draws, so the list says as much
@@ -298,10 +284,9 @@ export function TodoRow({
             </MenuTrigger>
             <MenuContent align="end" aria-label={`Actions for ${todo.title}`} className="max-h-96 overflow-y-auto">
               <MenuItem iconSlot={<Pencil />} label="Edit" onSelect={() => setEditing(true)} />
-              {/* No confirmation: archiving is undone from the Archived view. A todo from
-                  GitHub is archived, and moved between lanes, on GitHub. */}
-              {pulled ? null : <MenuItem iconSlot={<Archive />} label="Archive" onSelect={() => void archive()} />}
-              {lanes.length > 0 && !pulled ? (
+              {/* No confirmation: archiving is undone from the Archived view. */}
+              <MenuItem iconSlot={<Archive />} label="Archive" onSelect={() => void archive()} />
+              {lanes.length > 0 ? (
                 <>
                   <MenuSeparator />
                   <Text className={MENU_HEADING}>Lane</Text>

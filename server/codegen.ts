@@ -1,20 +1,13 @@
 import type { CodegenConfig } from '@graphql-codegen/cli';
 
-// Two schemas, each output with its own, so neither's types leak into the other's.
-//
-// Telos's own: the SDL src/graphql/write-schema.ts writes from the Drizzle tables, so
-// `npm run codegen` regenerates both halves and the resolver types can never drift from
-// the schema the server actually serves.
-//
-// GitHub's: its public schema, vendored at src/github/schema.docs.graphql
-// (`npm run github:schema` refreshes it). The operations the sync sends are checked and
-// typed against it, so each asks for exactly the fields it names and a query GitHub
-// would refuse fails here instead.
+// The SDL this reads is written by src/graphql/write-schema.ts, which builds the schema
+// from the Drizzle tables — so `npm run codegen` regenerates both halves and the
+// resolver types can never drift from the schema the server actually serves.
 const config: CodegenConfig = {
+  schema: './__generated__/schema.graphql',
   importExtension: '.ts',
   generates: {
     './__generated__/resolvers.ts': {
-      schema: './__generated__/schema.graphql',
       plugins: ['typescript', 'typescript-resolvers'],
       config: {
         inputMaybeValue: 'T | null | undefined',
@@ -65,25 +58,6 @@ const config: CodegenConfig = {
           // Allow nullable input fields to remain unspecified
           inputValue: false,
         },
-      },
-    },
-    // Types only, imported as types: the operations themselves are plain strings in
-    // src/github/client.ts, so nothing generated is loaded at runtime (the image ships
-    // src/ alone, and codegen's first step loads the server). Only the types those
-    // operations use are written, not the whole of GitHub's schema.
-    './__generated__/github.ts': {
-      schema: './src/github/schema.docs.graphql',
-      documents: ['./src/github/**/*.ts'],
-      plugins: ['typescript', 'typescript-operations'],
-      config: {
-        onlyOperationTypes: true,
-        enumsAsTypes: true,
-        avoidOptionals: { field: true },
-        useTypeImports: true,
-        skipTypeNameForRoot: true,
-        defaultScalarType: 'unknown',
-        // As JSON carries them: GitHub's timestamps and URLs are strings.
-        scalars: { DateTime: 'string', URI: 'string', HTML: 'string', BigInt: 'string' },
       },
     },
   },

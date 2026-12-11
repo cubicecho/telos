@@ -31,8 +31,6 @@ function todo(id: string, position: number, at: CachedLane | null, fields: Parti
     blockedBy: [],
     dependencies: [],
     labels: [],
-    githubItemId: null,
-    githubUrl: null,
     lane: at,
     ...fields,
   };

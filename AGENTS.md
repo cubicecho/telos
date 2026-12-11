@@ -38,7 +38,7 @@ telos/
 │   │   │   ├── ui/          # cubeui primitives (installed via shadcn) — no app logic
 │   │   │   ├── app-form.tsx # `useAppForm`: cubeui's `createAppForm`, plus the date and colour fields
 │   │   │   ├── page-layout.tsx, card-layout.tsx, section.tsx, grid-layout.tsx  # cubeui layouts
-│   │   │   ├── domain/      # project/, todo/, lane/, label/, settings/, github/ (token, follow, source strip)
+│   │   │   ├── domain/      # project/, todo/, lane/, label/, settings/
 │   │   │   └── layouts/     # sidebar
 │   │   └── lib/             # apollo, auth, theme, cache writers, blocking, graphql documents, cn()
 │   ├── public/index.html    # HTML shell; applies the theme before first paint
@@ -66,11 +66,6 @@ telos/
 │       │                    #   provider-tokens (OIDC access tokens as bearers), credential-expiry
 │       ├── sso/             # OIDC providers over the pairing plugin: resolvers (ssoSetup, pairSso, unpairSso),
 │       │                    #   device-client (afterPair/afterUnpair, deviceClientId)
-│       ├── github/          # Projects that follow GitHub: connection (an account's token, checked with GitHub),
-│       │                    #   client (GitHub's GraphQL: operations are `/* GraphQL */` strings, typed by codegen against the vendored schema, `npm run github:schema -w @telos/server`),
-│       │                    #   follow (the GitHub projects and fields a person picks, followGithubProject),
-│       │                    #   pull (a GitHub project's options and items into lanes and todos, as `github`),
-│       │                    #   sync (every followed project, every GITHUB_DEFAULTS.syncEveryMinutes; syncProject)
 │       ├── instance/        # The instance's settings row: its AI switch, its admins, and the setup window
 │       ├── ai/              # Whether AI may act, and what it sees and writes: gate, switches,
 │       │                    #   reach, reads, setup, status, requests, answers, account-activity
@@ -112,7 +107,6 @@ telos/
 ├── _agents/mvp-plan.md      # The plan this repo was built from
 ├── _agents/domain-model.md  # What telos is: concepts, actors, lifecycles, invariants, glossary
 ├── _agents/coding-standards-todos.md  # Proposed model changes and refactors (the ledger)
-├── _agents/decisions/       # Why: one record per decision taken among alternatives
 ├── vitest.config.ts
 ├── biome.json
 └── package.json
@@ -173,9 +167,7 @@ over SSE stream in distinct-connections mode: the app's `SseLink`
 reconnect. There is no WebSocket server. Yoga masks any error that is not a
 coded `GraphQLError` as "Unexpected error." and `graphql/logger.ts` logs the
 cause under `[graphql]`, so a failure a client should read must throw a coded
-error. The one other error it passes on is a database refusal written for people:
-SQLSTATE `TLGH1`, which `readableRefusal` (`core/errors.ts`) answers as
-BAD_USER_INPUT with the trigger's message. Shutdown (`http/shutdown.ts`) drains, then cuts open streams after
+error. Shutdown (`http/shutdown.ts`) drains, then cuts open streams after
 `HTTP_DEFAULTS.drainSeconds`.
 
 **A module goes in the folder for its concept** (the tree above, and the
@@ -800,23 +792,6 @@ switch, a todo's `aiIgnored`, archive or project), and `project_open_to_ai` /
 `edge_end_open_to_ai` in the migration mirror `aiReach`'s AI narrowing:
 change one, change the other, and `changes.test.ts` holds them to each other.
 Tombstones are pruned after 30 days and cursors expire a day before.
-
-**A followed project's board is GitHub's, and only a pull writes it.** A project
-with `githubProjectId` takes its lanes and todos from GitHub
-(`server/src/github/`). `pullProject` is the only writer: it stamps the
-`github` actor, writes only what differs, retires a lane rather than deleting
-it (`retiredAt`; every "first open lane" and "done lane" lookup skips retired
-ones) and archives a todo whose item is gone. Until telos writes back to GitHub,
-the `*_follow_github` triggers refuse any other change to the board (a todo's
-title, description, lane, completion, archive, parent or place; a new todo;
-a lane's name, place or done flag; turning the project's AI on), so a new write
-path is covered without a check of its own. What ties a row to GitHub
-(`SYNC_COLUMNS` in `write-guards.ts`) cannot be written through the API at all.
-`startGithubSync` pulls every followed project every
-`GITHUB_DEFAULTS.syncEveryMinutes`, one at a time, and a pull that cannot read
-GitHub records why on the project (`githubSyncError`) rather than throwing.
-GitHub's API is reached only through `github/client.ts`, and its tests talk to
-`__tests__/github/fake-github.ts`, never to GitHub.
 
 **Dependency edges have no generated mutations.** `features` in `tenancy.ts`
 turns off insert/update/delete for `todoDependencies` so every edge goes through

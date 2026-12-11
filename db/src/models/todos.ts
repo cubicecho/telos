@@ -1,16 +1,4 @@
-import { sql } from 'drizzle-orm';
-import {
-  type AnyPgColumn,
-  boolean,
-  check,
-  index,
-  integer,
-  pgTable,
-  text,
-  timestamp,
-  uniqueIndex,
-  uuid,
-} from 'drizzle-orm/pg-core';
+import { type AnyPgColumn, boolean, index, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 import { lanes } from './lanes.ts';
 import { projects } from './projects.ts';
@@ -72,13 +60,6 @@ export const todos = pgTable(
     // to say so itself.
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     position: integer('position').notNull().default(0),
-    // In a project that follows GitHub, the item this todo is (its node id), what the item holds (an
-    // issue's, pull request's or draft issue's node id, and which of those) and where to open it.
-    // Written by the sync only.
-    githubItemId: text('github_item_id'),
-    githubContentId: text('github_content_id'),
-    githubContentKind: text('github_content_kind'),
-    githubUrl: text('github_url'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     // `$onUpdate` rather than a stamp at each call site. The hand-written
     // resolvers set this themselves, but generated writes — which is how the
@@ -102,8 +83,6 @@ export const todos = pgTable(
     // outgrows one query, and because an index added later is a migration on
     // a table that by then has rows.
     index('idx_todos_due_at').on(t.dueAt),
-    uniqueIndex('uq_todos_project_github_item').on(t.projectId, t.githubItemId),
-    check('ck_todos_github_content_kind', sql`${t.githubContentKind} in ('draft', 'issue', 'pullRequest')`),
   ],
 );
 

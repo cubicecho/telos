@@ -245,8 +245,7 @@ export default function ProjectScreen() {
               <View className="gap-3">
                 {/* Todos are added from the list alone: the other views are for
               reading what is there. */}
-                {/* A followed project's todos come from GitHub, so nothing is added here. */}
-                {current === 'list' && !project.githubProjectId ? (
+                {current === 'list' ? (
                   <TodoComposer ref={composerRef} projectId={project.id} nextPosition={nextPosition} lanes={lanes} />
                 ) : null}
                 {/* Filtering todos means nothing over a list of runs. */}
@@ -281,7 +280,6 @@ export default function ProjectScreen() {
                       <Board
                         projectId={project.id}
                         aiEnabled={project.aiEnabled}
-                        followsGithub={project.githubProjectId != null}
                         lanes={lanes}
                         todos={todos}
                         live={activity.live}

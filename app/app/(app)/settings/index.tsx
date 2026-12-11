@@ -4,7 +4,6 @@ import { CardLayout } from '@/components/card-layout';
 import { AgentSettings, AiSettings } from '@/components/domain/ai/ai-settings';
 import { McpServerManager } from '@/components/domain/ai/mcp-server-manager';
 import { PromptSettings } from '@/components/domain/ai/prompt-settings';
-import { GithubSettings } from '@/components/domain/github/github-settings';
 import { LabelManager } from '@/components/domain/label/label-manager';
 import { SsoSettings } from '@/components/domain/sso/sso-pairing';
 import { TemplateManager } from '@/components/domain/template/template-manager';
@@ -46,7 +45,6 @@ export default function SettingsScreen() {
       {/* Its own section: the header's "New label" shares the list's state. */}
       <LabelManager />
       <TemplateManager />
-      <GithubSettings />
       {/* How people sign in is the instance's, so only an admin sees it. */}
       {ai.admin ? <SsoSettings /> : null}
     </View>

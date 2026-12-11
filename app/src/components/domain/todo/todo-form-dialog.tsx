@@ -13,7 +13,7 @@ import { parseDate } from '@/lib/dates';
 import { describeError } from '@/lib/errors';
 import { UnsplitTodoDocument, UpdateTodoDocument } from '@/lib/graphql';
 import { TodoHistory, TodoThread } from './todo-record';
-import { fromGithub, type TodoSummary } from './types';
+import type { TodoSummary } from './types';
 
 /**
  * Editing a todo, which until now was the one thing in Telos you could not do.
@@ -79,9 +79,6 @@ export function TodoFormDialog({
     todo.lane != null &&
     !todo.lane.isDone;
   const [updateTodo, { error }] = useMutation(UpdateTodoDocument);
-  // A todo from GitHub keeps its title and description there: shown, not sent, so a trimmed body is
-  // never taken for a change the server would refuse.
-  const pulled = fromGithub(todo);
   // The todo as the form holds it, and so the form's defaults as well as what
   // it resets to. Both matter: TanStack re-applies `defaultValues` whenever they
   // change on a render of an untouched form, so blank literals here would wipe
@@ -123,7 +120,8 @@ export function TodoFormDialog({
     // and "an empty note" cannot be two different stored states.
     const orNull = (text: string) => (text.trim() === '' ? null : text.trim());
     const set = {
-      ...(pulled ? {} : { title: value.title.trim(), notes: orNull(value.notes) }),
+      title: value.title.trim(),
+      notes: orNull(value.notes),
       acceptance: orNull(value.acceptance),
       dueAt: value.dueAt ? value.dueAt.toISOString() : null,
       // Only while the account's AI is on: off, the flag is not this form's to
@@ -136,14 +134,7 @@ export function TodoFormDialog({
       await updateTodo({
         variables: { id: todo.id, set },
         optimisticResponse: {
-          updateTodo: {
-            __typename: 'Todo',
-            id: todo.id,
-            title: todo.title,
-            notes: todo.notes,
-            aiIgnored: todo.aiIgnored,
-            ...set,
-          },
+          updateTodo: { __typename: 'Todo', id: todo.id, aiIgnored: todo.aiIgnored, ...set },
         },
       });
     } catch {
@@ -197,25 +188,10 @@ export function TodoFormDialog({
                   name="title"
                   validators={{ onChange: ({ value }) => (value.trim() === '' ? 'A todo needs a title.' : undefined) }}
                 >
-                  {(field) => (
-                    <field.InputField
-                      label="Title"
-                      autoFocus={!pulled}
-                      placeholder="Replace the tap"
-                      disabled={pulled}
-                      description={pulled ? 'From GitHub, where it is changed.' : undefined}
-                    />
-                  )}
+                  {(field) => <field.InputField label="Title" autoFocus placeholder="Replace the tap" />}
                 </form.AppField>
                 <form.AppField name="notes">
-                  {(field) => (
-                    <field.TextAreaField
-                      label="Description"
-                      placeholder="Optional."
-                      disabled={pulled}
-                      description={pulled ? 'The issue’s body, from GitHub, where it is changed.' : undefined}
-                    />
-                  )}
+                  {(field) => <field.TextAreaField label="Description" placeholder="Optional." />}
                 </form.AppField>
                 <form.AppField name="acceptance">
                   {(field) => (

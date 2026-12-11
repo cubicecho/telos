@@ -52,9 +52,6 @@ export function useCreateTodo(projectId: string, lanes: readonly CachedLane[]) {
           blockedBy: [],
           dependencies: [],
           labels: [],
-          // Only a pull makes a todo from GitHub, so one made here is telos's own.
-          githubItemId: null,
-          githubUrl: null,
           // The same lane the server's realignment will put it in.
           lane: lane ?? laneForCompletion(lanes, null),
         },

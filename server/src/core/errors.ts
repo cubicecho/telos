@@ -65,25 +65,3 @@ export function rateLimited(message: string, retryAfter: number): GraphQLError {
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
-
-/** The SQLSTATE of a database refusal written for the person who caused it (the follow_github_read_only migration). */
-export const READABLE_REFUSAL = 'TLGH1';
-
-/**
- * A database refusal whose message is written for people, as the API answers it: BAD_USER_INPUT with that
- * message. Looked for down the error's causes, as the driver and the query builder each wrap it.
- *
- * @param error - Whatever was thrown.
- * @returns The error to answer with, or undefined for any other error.
- */
-export function readableRefusal(error: unknown): GraphQLError | undefined {
-  let current: unknown = error;
-  for (let depth = 0; current && depth < 5; depth++) {
-    const { code, message } = current as { code?: unknown; message?: unknown };
-    if (code === READABLE_REFUSAL && typeof message === 'string') return badInput(message);
-    current =
-      (current as { cause?: unknown; originalError?: unknown }).cause ??
-      (current as { originalError?: unknown }).originalError;
-  }
-  return undefined;
-}

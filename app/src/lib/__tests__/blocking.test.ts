@@ -21,8 +21,6 @@ function todo(id: string, fields: Partial<CachedTodo> = {}): CachedTodo {
     blockedBy: [],
     dependencies: [],
     labels: [],
-    githubItemId: null,
-    githubUrl: null,
     lane: null,
     ...fields,
   };

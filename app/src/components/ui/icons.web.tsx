@@ -36,7 +36,6 @@ export {
   Copy,
   Download,
   Ellipsis,
-  ExternalLink,
   Eye,
   EyeOff,
   File,
