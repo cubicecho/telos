@@ -1,7 +1,7 @@
 import { Redirect, Slot } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { Sidebar } from '@/components/layouts/sidebar';
+import { AppShell } from '@/components/layouts/app-shell';
 import { isAuthenticated } from '@/lib/auth';
 
 export default function AppLayout() {
@@ -17,14 +17,15 @@ export default function AppLayout() {
   if (!signedIn) return <Redirect href="/login" />;
 
   return (
-    <View className="h-full flex-1 flex-row bg-background">
-      <Sidebar />
-      {/* `role="main"` is what react-native-web turns into a <main>. It does not
-          scroll: each screen is a `PageLayout`, whose body scrolls under its
-          pinned header, and that needs a height to divide. */}
-      <View role="main" className="min-h-0 min-w-0 flex-1">
-        <Slot />
-      </View>
-    </View>
+    <AppShell
+      contentSlot={
+        /* `role="main"` is what react-native-web turns into a <main>. It does not
+           scroll: each screen is a `PageLayout`, whose body scrolls under its
+           pinned header, and that needs a height to divide. */
+        <View role="main" className="min-h-0 min-w-0 flex-1">
+          <Slot />
+        </View>
+      }
+    />
   );
 }

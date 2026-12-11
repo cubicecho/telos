@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
 import { CardLayout } from '@/components/card-layout';
 import { AiSettings } from '@/components/domain/ai/ai-settings';
+import { ApiKeyManager } from '@/components/domain/ai/api-key-manager';
 import { McpServerManager } from '@/components/domain/ai/mcp-server-manager';
 import { PromptSettings } from '@/components/domain/ai/prompt-settings';
 import { LabelManager } from '@/components/domain/label/label-manager';
@@ -13,7 +14,7 @@ import { ThemePicker } from '@/components/ui/theme-picker';
 import { PALETTE_PREFERENCES } from '@/components/ui/theme-preference-base';
 import { useAi } from '@/lib/ai';
 
-type SettingsTab = 'general' | 'ai' | 'mcp' | 'prompts';
+type SettingsTab = 'general' | 'ai' | 'mcp' | 'prompts' | 'keys';
 
 /**
  * Old links' names for a tab: Prompts was Context, when agents were told
@@ -23,17 +24,17 @@ const RENAMED: Record<string, SettingsTab> = { context: 'prompts', agents: 'ai' 
 
 /**
  * One card per thing you can change, in tabs: the board's own settings; AI's
- * switches, its AI config and keys; and, once AI is on, the MCP servers runs
- * reach and what they are told (the base prompt and the lanes' prompts), each a
- * tab of its own. The tab lives in the URL, as the project's view does, so a
+ * switches and its AI config; and, once AI is on, the MCP servers runs reach,
+ * what they are told (the base prompt and the lanes' prompts) and the API keys
+ * MCP clients sign in with, each a tab of its own. The tab lives in the URL, as the project's view does, so a
  * link can open one. The AI tab is not there at all for someone with nothing
  * in it — AI stays out of sight until the instance has it on — and a link to
- * MCP servers or Prompts while AI is off lands on General.
+ * MCP servers, Prompts or API keys while AI is off lands on General.
  */
 export default function SettingsScreen() {
   const { tab } = useLocalSearchParams<{ tab?: string }>();
   const ai = useAi();
-  const open: readonly SettingsTab[] = ai.on ? ['ai', 'mcp', 'prompts'] : ai.settings ? ['ai'] : [];
+  const open: readonly SettingsTab[] = ai.on ? ['ai', 'mcp', 'prompts', 'keys'] : ai.settings ? ['ai'] : [];
   const asked = (tab && RENAMED[tab]) ?? tab;
   const current: SettingsTab = open.find((name) => name === asked) ?? 'general';
 
@@ -55,7 +56,6 @@ export default function SettingsScreen() {
 
   return (
     <PageLayout
-      width="prose"
       title="Settings"
       description="Theme and palette are kept on this device; everything else belongs to your account."
       contentSlot={
@@ -73,6 +73,7 @@ export default function SettingsScreen() {
                 <>
                   <TabsTrigger value="mcp">MCP servers</TabsTrigger>
                   <TabsTrigger value="prompts">Prompts</TabsTrigger>
+                  <TabsTrigger value="keys">API keys</TabsTrigger>
                 </>
               ) : null}
             </TabsList>
@@ -93,6 +94,9 @@ export default function SettingsScreen() {
                 </TabsContent>
                 <TabsContent value="prompts" className="mt-0">
                   <PromptSettings />
+                </TabsContent>
+                <TabsContent value="keys" className="mt-0">
+                  <ApiKeyManager />
                 </TabsContent>
               </>
             ) : null}

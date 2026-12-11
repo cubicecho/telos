@@ -1,12 +1,12 @@
 import { useMutation, useQuery } from '@apollo/client';
 import { Text, View } from 'react-native';
-import { CardLayout } from '@/components/card-layout';
-import { SegmentedButton, SegmentedGroup } from '@/components/ui/segmented';
+import { Combobox } from '@/components/combobox';
+import { SettingRow } from '@/components/setting-row';
 import { describeError } from '@/lib/errors';
 import { RunRetentionDocument, SetRunRetentionDocument } from '@/lib/graphql';
 
 // How long finished runs are kept. The server prunes hourly, and only runs the
-// agents no longer count, so a shorter setting never makes an agent redo work.
+// lanes no longer count, so a shorter setting never makes a lane redo work.
 
 const CHOICES = [
   { value: 'forever', label: 'For good', days: null },
@@ -36,26 +36,27 @@ export function RunRetention() {
   }
 
   return (
-    <CardLayout
-      level={2}
-      title="Run history"
-      description="How long finished runs and their logs are kept. Notes, history and artifacts stay either way, and a run an agent still counts is never pruned."
-      contentSlot={
-        <View className="gap-2">
-          <SegmentedGroup aria-label="Keep finished runs" value={current} onValueChange={choose}>
-            {choices.map((choice) => (
-              <SegmentedButton key={choice.value} value={choice.value} disabled={loading || !user}>
-                {choice.label}
-              </SegmentedButton>
-            ))}
-          </SegmentedGroup>
-          {error ? (
-            <Text className="text-negative text-sm" aria-live="polite">
-              {describeError(error)}
-            </Text>
-          ) : null}
-        </View>
-      }
-    />
+    <View className="gap-2">
+      <SettingRow
+        title="Keep finished runs"
+        description="How long finished runs and their logs are kept. Notes, history and artifacts stay either way, and a run a lane still counts is never pruned."
+        descriptionPlacement="popover"
+        actionSlot={({ titleId }) => (
+          <Combobox
+            aria-labelledby={titleId}
+            className="w-32"
+            options={choices.map((choice) => ({ value: choice.value, label: choice.label }))}
+            value={current}
+            onValueChange={choose}
+            disabled={loading || !user}
+          />
+        )}
+      />
+      {error ? (
+        <Text className="text-negative text-sm" aria-live="polite">
+          {describeError(error)}
+        </Text>
+      ) : null}
+    </View>
   );
 }

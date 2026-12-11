@@ -24,11 +24,14 @@ describe('RunRetention', () => {
       </MockedProvider>,
     );
 
-    const forever = await screen.findByRole('button', { name: 'For good' });
-    await vi.waitFor(() => expect(forever).toHaveAttribute('aria-pressed', 'true'));
-    await user.click(screen.getByRole('button', { name: '90 days' }));
+    const select = await screen.findByRole('combobox', { name: 'Keep finished runs' });
+    await vi.waitFor(() => expect(select).toHaveTextContent('For good'));
+    await user.click(select);
+    await user.click(await screen.findByRole('option', { name: '90 days' }));
     await vi.waitFor(() => expect(set).toHaveBeenCalled());
-    expect(screen.getByRole('button', { name: '90 days' })).toHaveAttribute('aria-pressed', 'true');
+    await vi.waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'Keep finished runs' })).toHaveTextContent('90 days'),
+    );
   });
 
   it('shows a number set elsewhere as itself', async () => {
@@ -37,6 +40,7 @@ describe('RunRetention', () => {
         <RunRetention />
       </MockedProvider>,
     );
-    expect(await screen.findByRole('button', { name: '14 days' })).toHaveAttribute('aria-pressed', 'true');
+    const select = await screen.findByRole('combobox', { name: 'Keep finished runs' });
+    await vi.waitFor(() => expect(select).toHaveTextContent('14 days'));
   });
 });

@@ -129,6 +129,20 @@ function saving() {
   }));
 }
 
+type User = ReturnType<typeof userEvent.setup>;
+
+/** Opens one of the form's folded groups, once the form has loaded. */
+async function openGroup(user: User, title: string) {
+  await user.click(await screen.findByRole('button', { name: new RegExp(`^${title}`) }));
+}
+
+/** Opens the run tools dialog from the Tools group. */
+async function openRunTools(user: User) {
+  await openGroup(user, 'Tools');
+  await user.click(await screen.findByRole('button', { name: 'Choose tools…' }));
+  return screen.findByRole('dialog');
+}
+
 // biome-ignore lint/suspicious/noExplicitAny: MockedProvider's mock array type
 function form(mocks: any[]) {
   render(
@@ -163,6 +177,8 @@ describe('AiConfigForm', () => {
     }));
     form([read(BLANK), { request: { query: SetAiConfigDocument, variables: { values } }, result: save }]);
 
+    await openGroup(user, 'Sampling and reasoning');
+    await openGroup(user, 'Requests');
     const temperature = await screen.findByLabelText('Temperature');
     expect(temperature).toHaveAttribute('placeholder', '0.7');
     expect(screen.getByLabelText('Request timeout (seconds)')).toHaveAttribute('placeholder', 'No limit');
@@ -180,8 +196,31 @@ describe('AiConfigForm', () => {
     const user = userEvent.setup();
     form([read(BLANK)]);
 
+    await openGroup(user, 'Sampling and reasoning');
     await user.type(await screen.findByLabelText('Temperature'), '5');
     expect(await screen.findByText('Must be at most 2.')).toBeInTheDocument();
+    // A group with an error in it does not fold it away.
+    await user.click(screen.getByRole('button', { name: /^Sampling and reasoning/ }));
+    expect(screen.getByLabelText('Temperature')).toBeInTheDocument();
+  });
+
+  it('says what each folded group holds, so folding hides nothing', async () => {
+    form([
+      read({
+        ...BLANK,
+        temperature: 0.3 as never,
+        reasoningEffort: 'high' as never,
+        mcpServerSlugs: ['docs'],
+        maxRetries: 2 as never,
+      }),
+    ]);
+
+    expect(await screen.findByRole('button', { name: /^Sampling and reasoning/ })).toHaveTextContent(
+      'Temperature 0.3 · reasoning high',
+    );
+    expect(screen.getByRole('button', { name: /^Tools/ })).toHaveTextContent('1 MCP server');
+    expect(screen.getByRole('button', { name: /^Requests/ })).toHaveTextContent('2 retries');
+    expect(screen.queryByLabelText('Temperature')).not.toBeInTheDocument();
   });
 
   it('sets the key without ever reading it', async () => {
@@ -204,18 +243,21 @@ describe('AiConfigForm', () => {
   });
 
   it('greys out what a remote model runs itself, and keeps its iteration cap', async () => {
+    const user = userEvent.setup();
     form([read({ ...BLANK, baseUrl: ROUTER_URL, model: 'triage', remoteAgent: true }), routerModels]);
 
     // The models are asked for once the stored config is in, so the card comes a beat later.
     expect(await screen.findByText('Sorts new issues', {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByText(/^This model is a remote agent/)).toBeInTheDocument();
+    await openGroup(user, 'Sampling and reasoning');
+    await openGroup(user, 'Tools');
     for (const label of ['Temperature', 'Max tokens']) expect(screen.getByLabelText(label)).toBeDisabled();
-    for (const label of ['Reasoning effort', 'Send thinking back to the model', 'Tool discovery']) {
+    for (const label of ['Reasoning effort', 'Send thinking back', 'Tool discovery']) {
       expect(screen.getByRole('combobox', { name: label })).toBeDisabled();
     }
     expect(screen.getByRole('combobox', { name: 'Tool selection model' })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByLabelText('Max tool iterations')).toBeEnabled();
-    expect(screen.getByText(/^For a remote agent, this limits only/)).toBeInTheDocument();
+    expect(screen.getByText(/For a remote agent, this limits only/)).toBeInTheDocument();
   });
 
   it('sets the flag from the model picked, and clears it with the model', async () => {
@@ -232,6 +274,7 @@ describe('AiConfigForm', () => {
       { request: { query: SetAiConfigDocument }, variableMatcher: () => true, result: save, maxUsageCount: 3 },
     ]);
     expect(await screen.findByText('2 models at http://router.local/v1')).toBeInTheDocument();
+    await openGroup(user, 'Sampling and reasoning');
     /** Picks a model and saves, once the save before it has landed. */
     const pickAndSave = async (option: RegExp) => {
       const before = saved.length;
@@ -302,6 +345,7 @@ describe('AiConfigForm', () => {
       </MockedProvider>,
     );
 
+    await openGroup(user, 'Tools');
     await user.click(await screen.findByRole('checkbox', { name: 'Every server' }));
     expect(await screen.findByRole('checkbox', { name: 'Docs' })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: 'Memory' })).toBeChecked();
@@ -320,6 +364,7 @@ describe('AiConfigForm', () => {
       { request: { query: SetAiConfigDocument }, variableMatcher: () => true, result: save },
     ]);
 
+    await openGroup(user, 'Tools');
     expect(await screen.findByText('“gone” no longer exists, so it is left out.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Remove gone' }));
     await user.click(screen.getByRole('button', { name: 'Save AI config' }));
@@ -333,13 +378,17 @@ describe('AiConfigForm', () => {
     const save = saving();
     form([read(BLANK), { request: { query: SetAiConfigDocument }, variableMatcher: () => true, result: save }]);
 
-    expect(await screen.findByRole('switch', { name: 'todos' })).toBeChecked();
-    expect(screen.queryByRole('switch', { name: 'answer_todo' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Defaults' })).toBeDisabled();
+    const dialog = await openRunTools(user);
+    expect(screen.getByText('The defaults: runs read the board, add todos and leave notes.')).toBeInTheDocument();
+    expect(await within(dialog).findByRole('switch', { name: 'todos' })).toBeChecked();
+    expect(within(dialog).queryByRole('switch', { name: 'answer_todo' })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Defaults' })).toBeDisabled();
     // Turning one on keeps the rest as the defaults had them.
-    await user.click(screen.getByRole('switch', { name: 'move_todo' }));
-    expect(screen.getByRole('switch', { name: 'move_todo' })).toBeChecked();
-    await user.click(screen.getByRole('switch', { name: 'create_todo' }));
+    await user.click(within(dialog).getByRole('switch', { name: 'move_todo' }));
+    expect(within(dialog).getByRole('switch', { name: 'move_todo' })).toBeChecked();
+    await user.click(within(dialog).getByRole('switch', { name: 'create_todo' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Done' }));
+    expect(await screen.findByText('2 of 3 tools on.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Save AI config' }));
 
     await waitFor(() => expect(save).toHaveBeenCalled());
@@ -354,9 +403,11 @@ describe('AiConfigForm', () => {
       { request: { query: SetAiConfigDocument }, variableMatcher: () => true, result: save },
     ]);
 
-    expect(await screen.findByRole('switch', { name: 'move_todo' })).toBeChecked();
-    await user.click(screen.getByRole('button', { name: 'Defaults' }));
-    expect(screen.getByRole('switch', { name: 'move_todo' })).not.toBeChecked();
+    const dialog = await openRunTools(user);
+    expect(await within(dialog).findByRole('switch', { name: 'move_todo' })).toBeChecked();
+    await user.click(within(dialog).getByRole('button', { name: 'Defaults' }));
+    expect(within(dialog).getByRole('switch', { name: 'move_todo' })).not.toBeChecked();
+    await user.click(within(dialog).getByRole('button', { name: 'Done' }));
     await user.click(screen.getByRole('button', { name: 'Save AI config' }));
 
     await waitFor(() => expect(save).toHaveBeenCalled());

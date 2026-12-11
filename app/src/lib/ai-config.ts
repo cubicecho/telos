@@ -216,3 +216,85 @@ export function numberRule({
     return undefined;
   };
 }
+
+/** The AI config form's folded groups, after the endpoint and the model. */
+export type ConfigGroup = 'sampling' | 'tools' | 'requests';
+
+/** Which folded group each field of the form is in. The endpoint and the model are never folded. */
+export const GROUP_OF: Partial<Record<keyof ConfigDraft, ConfigGroup>> = {
+  temperature: 'sampling',
+  maxTokens: 'sampling',
+  contextLength: 'sampling',
+  reasoningEffort: 'sampling',
+  reasoningReplay: 'sampling',
+  mcpServerSlugs: 'tools',
+  toolsOff: 'tools',
+  maxToolIterations: 'tools',
+  toolDiscovery: 'tools',
+  toolSelectModel: 'tools',
+  requestTimeoutSeconds: 'requests',
+  maxRetries: 'requests',
+};
+
+/**
+ * The groups holding a field in error, so the form can open them.
+ *
+ * @param fieldMeta - The form's meta per field, as TanStack Form keeps it.
+ * @returns The groups.
+ */
+export function groupsInError(
+  fieldMeta: Partial<Record<string, { errors?: readonly unknown[] } | undefined>>,
+): ReadonlySet<ConfigGroup> {
+  const groups = new Set<ConfigGroup>();
+  for (const [name, meta] of Object.entries(fieldMeta)) {
+    const group = GROUP_OF[name as keyof ConfigDraft];
+    if (group && meta?.errors?.some(Boolean)) groups.add(group);
+  }
+  return groups;
+}
+
+const REPLAY_WORDS: Record<string, string> = {
+  all: 'thinking sent back every turn',
+  'tool-loop': 'thinking sent back during tool calls',
+  none: 'thinking never sent back',
+};
+
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
+/**
+ * What a folded group of the AI config holds, in one line, so folding it hides
+ * nothing: each setting that is not the default, or "Defaults".
+ *
+ * @param draft - The form's values.
+ * @param group - The group.
+ * @returns The line.
+ */
+export function groupSummary(draft: ConfigDraft, group: ConfigGroup): string {
+  const set = (value: string | null) => value !== null && value.trim() !== '';
+  const parts: string[] = [];
+  if (group === 'sampling') {
+    if (set(draft.temperature)) parts.push(`temperature ${draft.temperature.trim()}`);
+    if (set(draft.maxTokens)) parts.push(`max tokens ${draft.maxTokens.trim()}`);
+    if (set(draft.contextLength)) parts.push(`context ${draft.contextLength.trim()}`);
+    if (draft.reasoningEffort !== 'inherit') parts.push(`reasoning ${draft.reasoningEffort}`);
+    if (draft.reasoningReplay !== 'inherit') parts.push(REPLAY_WORDS[draft.reasoningReplay] ?? draft.reasoningReplay);
+  } else if (group === 'tools') {
+    if (draft.mcpServerSlugs !== null) {
+      parts.push(
+        draft.mcpServerSlugs.length === 0
+          ? 'no MCP servers'
+          : plural(draft.mcpServerSlugs.length, 'MCP server', 'MCP servers'),
+      );
+    }
+    if (draft.toolsOff !== null) parts.push('Telos tools chosen');
+    if (set(draft.maxToolIterations)) parts.push(`${draft.maxToolIterations.trim()} tool iterations`);
+    if (draft.toolDiscovery !== 'inherit') parts.push(`tool discovery ${draft.toolDiscovery}`);
+    if (set(draft.toolSelectModel)) parts.push(`tools picked by ${draft.toolSelectModel?.trim()}`);
+  } else {
+    if (set(draft.requestTimeoutSeconds)) parts.push(`${draft.requestTimeoutSeconds.trim()}s timeout`);
+    if (set(draft.maxRetries)) parts.push(plural(Number(draft.maxRetries.trim()), 'retry', 'retries'));
+  }
+  if (parts.length === 0) return 'Defaults';
+  const line = parts.join(' · ');
+  return line.charAt(0).toUpperCase() + line.slice(1);
+}

@@ -5,10 +5,10 @@ import { describe, expect, it } from 'vitest';
 import {
   AiConfigDocument,
   AiStateDocument,
-  ApiKeysDocument,
   InstanceRunLimitDocument,
   McpServersDocument,
   McpToolsDocument,
+  RunRetentionDocument,
   SetAiEnabledDocument,
   SetInstanceAiEnabledDocument,
 } from '@/lib/graphql';
@@ -26,18 +26,10 @@ function aiState(instance: boolean, account: boolean, { available = instance, ad
   };
 }
 
-const KEY = {
-  __typename: 'ApiKey',
-  id: 'k1',
-  name: 'Claude Code',
-  start: 'telos_ab',
-  createdAt: '2026-09-01T10:00:00.000Z',
-  lastRequest: null,
-  expiresAt: null,
-  toolsOff: [],
+const retention = {
+  request: { query: RunRetentionDocument },
+  result: { data: { users: [{ __typename: 'User', id: 'u1', runRetentionDays: null }] } },
 };
-
-const keys = { request: { query: ApiKeysDocument }, result: { data: { apiKeys: [KEY] } } };
 const servers = { request: { query: McpServersDocument }, result: { data: { mcpServers: [] } } };
 const tools = { request: { query: McpToolsDocument }, result: { data: { mcpTools: [] } } };
 
@@ -147,7 +139,7 @@ describe('AiSettings', () => {
     expect(screen.queryByText('API keys')).not.toBeInTheDocument();
   });
 
-  it('turns AI on and then shows the AI config and the keys, leaving servers and prompts to their own tabs', async () => {
+  it('turns AI on and then shows the AI config and run history, leaving keys, servers and prompts to their own tabs', async () => {
     const user = userEvent.setup();
     settings([
       aiState(true, false),
@@ -155,7 +147,7 @@ describe('AiSettings', () => {
         request: { query: SetAiEnabledDocument, variables: { enabled: true } },
         result: { data: { setAiEnabled: { __typename: 'User', id: 'u1', aiEnabled: true } } },
       },
-      keys,
+      retention,
       config,
       servers,
       tools,
@@ -163,9 +155,10 @@ describe('AiSettings', () => {
 
     await user.click(await screen.findByRole('switch', { name: 'Use AI on this account' }));
 
-    expect(await screen.findByText('API keys')).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByText('Claude Code')).toBeInTheDocument());
     expect(await screen.findByText('AI config')).toBeInTheDocument();
+    expect(await screen.findByRole('combobox', { name: 'Keep finished runs' })).toBeInTheDocument();
+    // The keys have a tab of their own.
+    expect(screen.queryByText('API keys')).not.toBeInTheDocument();
     expect(screen.queryByText(/^No servers yet\./)).not.toBeInTheDocument();
     // How many runs the instance works at once is an admin's.
     expect(screen.queryByText('Runs at once')).not.toBeInTheDocument();
@@ -175,12 +168,12 @@ describe('AiSettings', () => {
     settings([
       aiState(true, true, { admin: true }),
       { request: { query: InstanceRunLimitDocument }, result: { data: { instanceRunLimit: 2 } } },
-      keys,
+      retention,
       config,
       servers,
       tools,
     ]);
-    expect(await screen.findByText('Runs at once')).toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: '2' })).toHaveAttribute('aria-pressed', 'true');
+    const limit = await screen.findByRole('combobox', { name: 'Runs at once' });
+    await waitFor(() => expect(limit).toHaveTextContent('2'));
   });
 });

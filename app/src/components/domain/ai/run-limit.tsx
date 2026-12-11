@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@apollo/client';
 import { Text, View } from 'react-native';
-import { CardLayout } from '@/components/card-layout';
-import { SegmentedButton, SegmentedGroup } from '@/components/ui/segmented';
+import { Combobox } from '@/components/combobox';
+import { SettingRow } from '@/components/setting-row';
 import { describeError } from '@/lib/errors';
 import { InstanceRunLimitDocument, SetInstanceRunLimitDocument } from '@/lib/graphql';
 
@@ -36,30 +36,27 @@ export function RunLimit() {
   }
 
   return (
-    <CardLayout
-      level={2}
-      title="Runs at once"
-      description="The most runs this instance works at the same time, for everyone on this server; only admins see this. Each lane's limit applies under it. Lowering it lets running work finish."
-      contentSlot={
-        <View className="gap-2">
-          <SegmentedGroup
-            aria-label="Runs at once"
+    <View className="gap-2">
+      <SettingRow
+        title="Runs at once"
+        description="For everyone on this server. Each lane's limit applies under it; lowering it lets running work finish."
+        descriptionPlacement="popover"
+        actionSlot={({ titleId }) => (
+          <Combobox
+            aria-labelledby={titleId}
+            className="w-24"
+            options={choices.map((choice) => ({ value: String(choice), label: String(choice) }))}
             value={limit === undefined ? '' : String(limit)}
             onValueChange={choose}
-          >
-            {choices.map((choice) => (
-              <SegmentedButton key={choice} value={String(choice)} disabled={loading || limit === undefined}>
-                {String(choice)}
-              </SegmentedButton>
-            ))}
-          </SegmentedGroup>
-          {query.error || error ? (
-            <Text className="text-negative text-sm" aria-live="polite">
-              {describeError(query.error ?? error)}
-            </Text>
-          ) : null}
-        </View>
-      }
-    />
+            disabled={loading || limit === undefined}
+          />
+        )}
+      />
+      {query.error || error ? (
+        <Text className="text-negative text-sm" aria-live="polite">
+          {describeError(query.error ?? error)}
+        </Text>
+      ) : null}
+    </View>
   );
 }
