@@ -23,7 +23,7 @@ function aiState({ available = true, instance = true, account = true, admin = fa
 
 const NOTHING = {
   __typename: 'AiSetup' as const,
-  agent: false,
+  model: false,
   station: false,
   stationProjectIds: [] as string[],
   projectAi: false,
@@ -35,7 +35,7 @@ const NOTHING = {
 function everything() {
   return {
     ...NOTHING,
-    agent: true,
+    model: true,
     station: true,
     stationProjectIds: ['p1'],
     projectAi: true,
@@ -117,28 +117,28 @@ describe('AiSetupChecklist', () => {
     expect(await screen.findByText('6 of 8 steps left before an agent works a todo.')).toBeInTheDocument();
     expect(row('AI is on for this instance: done')).toBeInTheDocument();
     expect(row('AI is on for your account: done')).toBeInTheDocument();
-    const agent = row('You have an agent: not done');
-    expect(within(agent).getByRole('link', { name: 'Open Settings' })).toHaveAttribute('href', '/settings?tab=agents');
+    const model = row('Your AI config names a model: not done');
+    expect(within(model).getByRole('link', { name: 'Open Settings' })).toHaveAttribute('href', '/settings?tab=ai');
     // No project yet, so no board to send anyone to.
-    expect(within(row('A lane has an agent: not done')).queryByRole('link')).not.toBeInTheDocument();
+    expect(within(row('A lane has a prompt: not done')).queryByRole('link')).not.toBeInTheDocument();
     expect(row('The runner is asking for work: not done')).toHaveTextContent('has not asked since the server started');
   });
 
-  it('points the agent-lane step at the project on screen while none has one', async () => {
-    checklist([aiState(), aiSetup({ ...NOTHING, agent: true })], 'p9');
-    const step = await screen.findByRole('listitem', { name: 'A lane has an agent: not done' });
+  it('points the prompt-lane step at the project on screen while none has one', async () => {
+    checklist([aiState(), aiSetup({ ...NOTHING, model: true })], 'p9');
+    const step = await screen.findByRole('listitem', { name: 'A lane has a prompt: not done' });
     expect(within(step).getByRole('link', { name: 'Open the board' })).toHaveAttribute(
       'href',
       '/projects/p9?view=board',
     );
-    expect(row('You have an agent: done')).not.toHaveTextContent('Open Settings');
+    expect(row('Your AI config names a model: done')).not.toHaveTextContent('Open Settings');
   });
 
   it('points the later steps at the project furthest along', async () => {
     checklist(
       [
         aiState(),
-        aiSetup({ ...NOTHING, agent: true, station: true, stationProjectIds: ['p1', 'p2'], projectAi: true }),
+        aiSetup({ ...NOTHING, model: true, station: true, stationProjectIds: ['p1', 'p2'], projectAi: true }),
       ],
       'p9',
     );
@@ -146,14 +146,14 @@ describe('AiSetupChecklist', () => {
     expect(within(request).getByRole('link')).toHaveAttribute('href', '/projects/p1?view=board');
   });
 
-  it('shows on the project it points at, and not on another that has an agent lane', async () => {
-    const setup = { ...NOTHING, agent: true, station: true, stationProjectIds: ['p1', 'p2'] };
+  it('shows on the project it points at, and not on another that has a lane with a prompt', async () => {
+    const setup = { ...NOTHING, model: true, station: true, stationProjectIds: ['p1', 'p2'] };
     checklist([aiState(), aiSetup(setup)], 'p1');
     expect(await screen.findByRole('list', { name: 'AI setup steps' })).toBeInTheDocument();
   });
 
-  it('is absent from a project with an agent lane that the list does not point at', async () => {
-    const setup = aiSetup({ ...NOTHING, agent: true, station: true, stationProjectIds: ['p1', 'p2'] });
+  it('is absent from a project with a lane with a prompt that the list does not point at', async () => {
+    const setup = aiSetup({ ...NOTHING, model: true, station: true, stationProjectIds: ['p1', 'p2'] });
     checklist([aiState(), setup], 'p2');
     await vi.waitFor(() => expect(setup.result).toHaveBeenCalled());
     await settle();
@@ -188,9 +188,9 @@ describe('setupSteps', () => {
   });
 
   it('links a project step only once the step before it has a project to name', () => {
-    const steps = setupSteps({ ...NOTHING, agent: true }, 'p9', now);
+    const steps = setupSteps({ ...NOTHING, model: true }, 'p9', now);
     const href = (key: string) => steps.find((step) => step.key === key)?.href;
-    expect(href('agent-lane')).toBe('/projects/p9?view=board');
+    expect(href('prompt-lane')).toBe('/projects/p9?view=board');
     expect(href('projectAi')).toBeUndefined();
     expect(href('request')).toBeUndefined();
   });

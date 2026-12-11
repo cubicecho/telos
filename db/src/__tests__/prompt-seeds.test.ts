@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_AGENT_INSTRUCTIONS, MIGRATED_AGENT_PROMPT, SEEDED_PROMPTS } from '../prompt-seeds.ts';
+import { DEFAULT_BASE_PROMPT, MIGRATED_AGENT_PROMPT, SEEDED_PROMPTS } from '../prompt-seeds.ts';
 
 // The prompts migration seeded the accounts there were then with a copy of
 // this text, and the server seeds every account since from the module. The
@@ -31,7 +31,7 @@ describe('the seeded prompts', () => {
   });
 
   it('keep the default instructions the migration kept global context under', () => {
-    expect(quoted('instructions')).toEqual([DEFAULT_AGENT_INSTRUCTIONS]);
+    expect(quoted('instructions')).toEqual([DEFAULT_BASE_PROMPT]);
   });
 
   it('point migrated agents at a prompt that is seeded', () => {

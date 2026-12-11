@@ -427,7 +427,7 @@ export function TodoHistory({ todoId, runs = [] }: { todoId: string; runs?: read
             <View key={run.id} className="gap-0.5 border-foreground/40 border-l-2 pl-3">
               <View className="flex-row items-center gap-2">
                 <Text className="text-foreground text-sm">
-                  {run.agent?.name ?? 'A deleted agent'} worked it in {run.lane?.name ?? 'a deleted lane'}
+                  {run.model ?? 'A run'} worked it in {run.lane?.name ?? 'a deleted lane'}
                 </Text>
                 <StatusBadge status={run.status} statuses={RUN_STATUS} />
               </View>

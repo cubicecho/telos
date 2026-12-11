@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_AGENT_INSTRUCTIONS, SEEDED_PROMPTS } from '../../../db/src/prompt-seeds.ts';
+import { DEFAULT_BASE_PROMPT, SEEDED_PROMPTS } from '../../../db/src/prompt-seeds.ts';
 import { assignmentPrompt, REVIEW_NOTE, readReply, systemPromptFor } from '../prompts.ts';
 import type { Assignment } from '../telos.ts';
 
 const ASSIGNMENT: Assignment = {
-  agentInstructions: 'Say what you tried.',
+  basePrompt: 'Say what you tried.',
   projectName: 'Telos',
   projectDescription: 'A board.',
   projectPrompt: null,
@@ -21,7 +21,7 @@ const ASSIGNMENT: Assignment = {
 };
 
 describe('systemPromptFor', () => {
-  it("puts the agent instructions, the project, its prompt and the agent's prompt in that order", () => {
+  it("puts the base prompt, the project, its prompt and the lane's prompt in that order", () => {
     const system = systemPromptFor(
       { ...ASSIGNMENT, projectPrompt: 'Keep artifacts in /srv/telos.\n' },
       'You are careful.',
@@ -34,18 +34,18 @@ describe('systemPromptFor', () => {
 
   it('leaves out a blank layer, and adds no text of its own', () => {
     const system = systemPromptFor(
-      { ...ASSIGNMENT, agentInstructions: ' \n', projectDescription: null, projectPrompt: '  ' },
+      { ...ASSIGNMENT, basePrompt: ' \n', projectDescription: null, projectPrompt: '  ' },
       null,
     );
 
     expect(system).toBe('Project: Telos');
   });
 
-  it('sends the instructions the server resolved, word for word, first', () => {
-    const system = systemPromptFor({ ...ASSIGNMENT, agentInstructions: DEFAULT_AGENT_INSTRUCTIONS }, null);
+  it('sends the base prompt the server resolved, word for word, first', () => {
+    const system = systemPromptFor({ ...ASSIGNMENT, basePrompt: DEFAULT_BASE_PROMPT }, null);
 
-    expect(system.startsWith(DEFAULT_AGENT_INSTRUCTIONS)).toBe(true);
-    expect(DEFAULT_AGENT_INSTRUCTIONS).toContain('ask_person');
+    expect(system.startsWith(DEFAULT_BASE_PROMPT)).toBe(true);
+    expect(DEFAULT_BASE_PROMPT).toContain('ask_person');
   });
 });
 

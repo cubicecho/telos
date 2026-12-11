@@ -6,7 +6,7 @@
 # what is on it and what its agents did, making projects and todos, moving a
 # todo, sending it round again, stopping a run. What it
 # leaves out is what decides how far AI reaches, which stays a person's: keys
-# and secrets, agents and their MCP servers, the AI switches, deleting a
+# and secrets, the AI config, prompts and MCP servers, the AI switches, deleting a
 # project, and changing many rows at once.
 #
 # Every tool here has a switch per API key (Settings), on unless turned off. A
@@ -31,7 +31,8 @@ query projects {
   }
 }
 
-# One project's lanes in board order, with the agent that works each (if any),
+# One project's lanes in board order, with the prompt each lane's runs are
+# given (`promptId`; a lane with none is not worked),
 # where a todo goes after a run (the success and failure routes,
 # `onSuccessLaneId` and `onFailureLaneId`), how many it works at once and how
 # often it tries.
@@ -44,7 +45,7 @@ query lanes(
     name
     position
     isDone
-    agentId
+    promptId
     onSuccessLaneId
     onFailureLaneId
     archiveOnSuccess
@@ -254,7 +255,7 @@ query blockers(
   }
 }
 
-# The runs agents made of one todo, newest first: which lane and agent, how it
+# The runs made of one todo, newest first: which lane and model, how it
 # ended (`status`, `verdict`, `error`), what it said and what it spent. Use
 # `run_events` for what one of them did step by step.
 query runs(
@@ -270,7 +271,6 @@ query runs(
   ) {
     id
     laneId
-    agentId
     model
     status
     verdict
@@ -326,26 +326,8 @@ query artifacts(
   }
 }
 
-# The agents this account has and the lanes each works, in the projects open
-# to AI. Nothing secret about an
-# agent is here: not its key, its endpoint, its prompt or its MCP servers.
-query agents {
-  agentRoster {
-    id
-    name
-    model
-    hasApiKey
-    lanes {
-      laneId
-      laneName
-      projectId
-      projectName
-    }
-  }
-}
-
 # What runs have spent since a moment, in the projects open to AI: runs
-# and tokens, in total, by project and by agent.
+# and tokens, in total, by project and by model.
 query spend(
   # Count runs that started at or after this, e.g. 2026-01-01T00:00:00Z.
   $since: DateTime!
@@ -366,8 +348,7 @@ query spend(
       completionTokens
       totalTokens
     }
-    byAgent {
-      id
+    byModel {
       name
       runs
       promptTokens
@@ -377,8 +358,8 @@ query spend(
   }
 }
 
-# The saved board templates: a name and the lanes, with their agent
-# settings, that `apply_board_template` would give a board.
+# The saved board templates: a name and the lanes, with their prompts
+# and routes, that `apply_board_template` would give a board.
 query boardTemplates {
   boardTemplates(orderBy: { name: { direction: asc, priority: 1 } }) {
     id
@@ -568,9 +549,9 @@ mutation retryTodo(
 }
 
 # Asks for a todo to be worked once where it stands, whether or not its
-# project's agents run by themselves; in a project that follows what it is
-# asked for, every lane it goes on to works it too (followedAt). Refused, with the reason, when its lane's
-# agent would not take it: the lane has no agent, it is blocked, it is done.
+# project's lanes run by themselves; in a project that follows what it is
+# asked for, every lane it goes on to works it too (followedAt). Refused, with the reason, when its lane
+# would not take it: the lane has no prompt, it is blocked, it is done.
 mutation runTodo(
   # The todo.
   $id: ID!
@@ -737,7 +718,7 @@ mutation recordArtifact(
   }
 }
 
-# Saves a project's lanes and their agents and routes as a template,
+# Saves a project's lanes and their prompts and routes as a template,
 # replacing a template of the same name.
 mutation saveBoardTemplate(
   # The project whose board to save, from `projects`.

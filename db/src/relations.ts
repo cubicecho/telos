@@ -56,26 +56,19 @@ export const relations = defineRelations(schema, (r) => ({
     user: r.one.users({ from: r.lanes.userId, to: r.users.id }),
     project: r.one.projects({ from: r.lanes.projectId, to: r.projects.id }),
     todos: r.many.todos({ from: r.lanes.id, to: r.todos.laneId }),
-    agent: r.one.agents({ from: r.lanes.agentId, to: r.agents.id }),
+    prompt: r.one.prompts({ from: r.lanes.promptId, to: r.prompts.id }),
     onSuccessLane: r.one.lanes({ from: r.lanes.onSuccessLaneId, to: r.lanes.id, alias: 'laneOnSuccess' }),
     onFailureLane: r.one.lanes({ from: r.lanes.onFailureLaneId, to: r.lanes.id, alias: 'laneOnFailure' }),
     runs: r.many.runs({ from: r.lanes.id, to: r.runs.laneId }),
   },
 
-  agents: {
-    prompt: r.one.prompts({ from: r.agents.promptId, to: r.prompts.id }),
-    lanes: r.many.lanes({ from: r.agents.id, to: r.lanes.agentId }),
-    runs: r.many.runs({ from: r.agents.id, to: r.runs.agentId }),
-  },
-
   prompts: {
-    agents: r.many.agents({ from: r.prompts.id, to: r.agents.promptId }),
+    lanes: r.many.lanes({ from: r.prompts.id, to: r.lanes.promptId }),
   },
 
   runs: {
     todo: r.one.todos({ from: r.runs.todoId, to: r.todos.id }),
     lane: r.one.lanes({ from: r.runs.laneId, to: r.lanes.id }),
-    agent: r.one.agents({ from: r.runs.agentId, to: r.agents.id }),
     project: r.one.projects({ from: r.runs.projectId, to: r.projects.id }),
     artifacts: r.many.artifacts({ from: r.runs.id, to: r.artifacts.runId }),
   },

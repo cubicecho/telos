@@ -13,7 +13,6 @@ import { RUNNER_QUIET_SECONDS } from './ai-status';
 export const SETUP_POLL_MS = 5000;
 
 const SETTINGS_AI = '/settings?tab=ai';
-const SETTINGS_AGENTS = '/settings?tab=agents';
 const MS_PER_SECOND = 1000;
 
 type Setup = AiSetupQuery['aiSetup'];
@@ -55,7 +54,7 @@ function runnerQuietFor(seenAt: string | null | undefined, now: number): number 
  */
 export function setupSteps(setup: Setup, projectId: string | undefined, now: number): SetupStep[] {
   // The project the rows about a project send you to: the one furthest along,
-  // or the one on screen while none has a lane with an agent.
+  // or the one on screen while none has a lane with a prompt.
   const target = setup.stationProjectIds[0] ?? projectId;
   const board = target ? `/projects/${target}?view=board` : undefined;
   const quietFor = runnerQuietFor(setup.runnerSeenAt, now);
@@ -64,20 +63,20 @@ export function setupSteps(setup: Setup, projectId: string | undefined, now: num
     { key: 'instance', label: 'AI is on for this instance', done: true, hint: '' },
     { key: 'account', label: 'AI is on for your account', done: true, hint: '' },
     {
-      key: 'agent',
-      label: 'You have an agent',
-      done: setup.agent,
-      hint: 'An agent is a model behind an OpenAI-compatible endpoint. Add one in Settings.',
-      href: SETTINGS_AGENTS,
+      key: 'model',
+      label: 'Your AI config names a model',
+      done: setup.model,
+      hint: 'Every run uses one model behind an OpenAI-compatible endpoint. Set its endpoint and model in Settings → AI.',
+      href: SETTINGS_AI,
       linkLabel: 'Open Settings',
     },
     {
-      key: 'agent-lane',
-      label: 'A lane has an agent',
+      key: 'prompt-lane',
+      label: 'A lane has a prompt',
       done: setup.station,
       hint: target
-        ? 'An agent works the todos in its lane. Turn AI on for the project, then on its board open a lane’s menu and choose “Agent…”.'
-        : 'An agent works the todos in its lane. Create a project first; its board is where a lane is given an agent.',
+        ? 'A lane with a prompt has its todos worked. Turn AI on for the project, then on its board open a lane’s menu and choose “Prompt…”.'
+        : 'A lane with a prompt has its todos worked. Create a project first; its board is where a lane is given a prompt.',
       href: board,
       linkLabel: 'Open the board',
     },
@@ -93,7 +92,7 @@ export function setupSteps(setup: Setup, projectId: string | undefined, now: num
       key: 'request',
       label: 'There is a first request',
       done: setup.request,
-      hint: 'Add a todo to the agent’s lane, or talk a request over from the project’s header.',
+      hint: 'Add a todo to the lane with a prompt, or talk a request over from the project’s header.',
       href: setup.projectAi ? board : undefined,
       linkLabel: 'Open the board',
     },
@@ -127,7 +126,7 @@ export function setupSteps(setup: Setup, projectId: string | undefined, now: num
  * (no `projectId`): a project's page says nothing about AI to someone who
  * left it off.
  *
- * On a project it shows where the project has no lane with an agent, and on the project
+ * On a project it shows where the project has no lane with a prompt, and on the project
  * the list points at, so the later steps have somewhere to be read. A project
  * with AI switched off shows nothing: its switch, in the bar under its header, is the one step
  * that matters there, and it was left off on purpose.

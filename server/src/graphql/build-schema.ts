@@ -1,8 +1,8 @@
 import type { DB } from '@telos/db';
 import { AUTH_TABLES, SERVER_TABLES } from '@telos/db/schema';
 import { buildSchema } from '@vantreeseba/drizzle-graphql';
-import { applyAgentDefaultsExtension } from '../agents/agent-defaults-resolvers.ts';
-import { applyAgentInstructionsExtension } from '../agents/instructions.ts';
+import { applyAiConfigExtension } from '../agents/ai-config-resolvers.ts';
+import { applyBasePromptExtension } from '../agents/base-prompt.ts';
 import { applyAgentsExtension } from '../agents/resolvers.ts';
 import { applyAccountActivityExtension } from '../ai/account-activity.ts';
 import { applyAnswersExtension } from '../ai/answers.ts';
@@ -50,11 +50,11 @@ export interface SchemaOptions {
 }
 
 /** Tables that exist in the API only while the instance has AI on. */
-const AI_TABLES = ['agents', 'prompts', 'mcpServers', 'runs', 'artifacts'];
+const AI_TABLES = ['prompts', 'mcpServers', 'runs', 'artifacts'];
 
-/** A lane's agent and routes, which mean nothing without agents. */
+/** A lane's prompt and routes, which mean nothing without AI. */
 const AI_LANE_COLUMNS = [
-  'agentId',
+  'promptId',
   'onSuccessLaneId',
   'onFailureLaneId',
   'archiveOnSuccess',
@@ -86,12 +86,12 @@ export function createSchema(db: DB, options: SchemaOptions) {
     // better-auth reads or writes them (auth.ts), so they generate nothing.
     // Nor does the instance's settings row, which belongs to no user.
     //
-    // An agent's API key is write-only: `setAgentApiKey` stores it and only
-    // the runner's `claimRun` reads it back. An MCP server's headers
-    // are the same, through `setMcpServerSecret`. With AI off, the agent
-    // machinery is not in the schema at all.
+    // The AI config is the server's (SERVER_TABLES), its key write-only
+    // (ai-config-resolvers.ts). An MCP server's headers are write-only too,
+    // through `setMcpServerSecret`, and only the runner's `claimRun` reads
+    // either back. With AI off, none of it is in the schema at all.
     exclude: options.ai
-      ? { tables: [...AUTH_TABLES, ...SERVER_TABLES], columns: { agents: ['apiKey'], mcpServers: ['headers'] } }
+      ? { tables: [...AUTH_TABLES, ...SERVER_TABLES], columns: { mcpServers: ['headers'] } }
       : { tables: [...AUTH_TABLES, ...SERVER_TABLES, ...AI_TABLES], columns: { lanes: AI_LANE_COLUMNS } },
   });
 
@@ -111,7 +111,7 @@ export function createSchema(db: DB, options: SchemaOptions) {
     schema = applyRequestsExtension(schema);
     schema = applyAnswersExtension(schema);
     schema = applyAgentsExtension(schema);
-    schema = applyAgentDefaultsExtension(schema);
+    schema = applyAiConfigExtension(schema);
     schema = applyRunsExtension(schema);
     schema = applyArtifactsExtension(schema);
     schema = applySessionDeletesExtension(schema);
@@ -119,7 +119,7 @@ export function createSchema(db: DB, options: SchemaOptions) {
     schema = applyAiSetupExtension(schema);
     schema = applyAccountActivityExtension(schema);
     schema = applyAiReadsExtension(schema);
-    schema = applyAgentInstructionsExtension(schema);
+    schema = applyBasePromptExtension(schema);
   }
   // Last, so it sees every root field the extensions above added.
   schema = applyCallerPermissions(schema, entities);

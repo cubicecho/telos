@@ -116,25 +116,28 @@ describe('a person with AI off', () => {
 });
 
 describe('an instance with AI off', () => {
-  it('has no runner or agents in its schema', async () => {
+  it('has no runner, AI config or prompts in its schema', async () => {
     const person = createClient(db, off.userId, { ai: false });
     const schema = await person.expectOk(`query {
       query: __type(name: "Query") { fields { name } }
       mutation: __type(name: "Mutation") { fields { name } }
-      agent: __type(name: "Agent") { name }
+      aiConfig: __type(name: "AiConfig") { name }
       run: __type(name: "Run") { name }
       artifact: __type(name: "Artifact") { name }
       lane: __type(name: "Lane") { fields { name } }
     }`);
     const names = (type: { fields: Array<{ name: string }> }) => type.fields.map((field) => field.name);
     expect(names(schema.query)).not.toContain('runnerQueue');
-    expect(names(schema.query)).not.toContain('agents');
+    expect(names(schema.query)).not.toContain('aiConfig');
+    expect(names(schema.query)).not.toContain('prompts');
     expect(names(schema.mutation)).not.toContain('claimRun');
-    expect(names(schema.mutation)).not.toContain('setAgentApiKey');
-    expect(schema.agent).toBeNull();
+    expect(names(schema.mutation)).not.toContain('setAiConfig');
+    expect(names(schema.mutation)).not.toContain('setAiConfigApiKey');
+    expect(names(schema.mutation)).not.toContain('setBasePrompt');
+    expect(schema.aiConfig).toBeNull();
     expect(schema.run).toBeNull();
     expect(schema.artifact).toBeNull();
-    expect(names(schema.lane)).not.toContain('agentId');
+    expect(names(schema.lane)).not.toContain('promptId');
     expect(names(schema.lane)).not.toContain('onSuccessLaneId');
     expect(names(schema.lane)).not.toContain('archiveOnSuccess');
   });

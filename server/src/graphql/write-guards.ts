@@ -12,7 +12,6 @@ import {
 } from '../board/lanes.ts';
 import { type Context, isAiActor } from '../core/context.ts';
 import { badInput, forbidden, notFound } from '../core/errors.ts';
-import { DOOR_TOOL_NAMES } from '../mcp/door.ts';
 import { cancelRunsUnder } from '../runs/ready.ts';
 import { assertNoBlockedCompletions, resultRows } from '../todos/blocking.ts';
 import { stampActor } from '../todos/provenance.ts';
@@ -46,7 +45,7 @@ interface ForeignKey {
   entity: string;
   parent: AnyTable;
   /** The parent table's key, which names what of it the caller may reach (tenancy.ts). */
-  name: 'projects' | 'todos' | 'labels' | 'lanes' | 'agents' | 'prompts';
+  name: 'projects' | 'todos' | 'labels' | 'lanes' | 'prompts';
 }
 
 const project: ForeignKey = { key: 'projectId', entity: 'Project', parent: dbSchema.projects, name: 'projects' };
@@ -54,7 +53,6 @@ const todo: ForeignKey = { key: 'todoId', entity: 'Todo', parent: dbSchema.todos
 const label: ForeignKey = { key: 'labelId', entity: 'Label', parent: dbSchema.labels, name: 'labels' };
 const lane: ForeignKey = { key: 'laneId', entity: 'Lane', parent: dbSchema.lanes, name: 'lanes' };
 const parentTodo: ForeignKey = { key: 'parentId', entity: 'Todo', parent: dbSchema.todos, name: 'todos' };
-const agent: ForeignKey = { key: 'agentId', entity: 'Agent', parent: dbSchema.agents, name: 'agents' };
 const prompt: ForeignKey = { key: 'promptId', entity: 'Prompt', parent: dbSchema.prompts, name: 'prompts' };
 const onSuccessLane: ForeignKey = { key: 'onSuccessLaneId', entity: 'Lane', parent: dbSchema.lanes, name: 'lanes' };
 const onFailureLane: ForeignKey = { key: 'onFailureLaneId', entity: 'Lane', parent: dbSchema.lanes, name: 'lanes' };
@@ -62,12 +60,11 @@ const newTodoLane: ForeignKey = { key: 'newTodoLaneId', entity: 'Lane', parent: 
 
 const FOREIGN_KEYS: Record<string, ForeignKey[]> = {
   projects: [newTodoLane],
-  lanes: [project, agent, onSuccessLane, onFailureLane],
+  lanes: [project, prompt, onSuccessLane, onFailureLane],
   todos: [project, lane, parentTodo],
   todoLabels: [todo, label],
   projectLabels: [project, label],
   todoNotes: [todo],
-  agents: [prompt],
 };
 
 /**
@@ -355,42 +352,6 @@ function badServer(message: string): GraphQLError {
 }
 
 /**
- * An agent's servers are absent (null: every server), or a list of slugs.
- * Anything else would be read as no list at all, which is every server.
- */
-function assertServerListSound(rows: Row[]): void {
-  for (const row of rows) {
-    if ('mcpServerSlugs' in row && row.mcpServerSlugs !== null && isStrings(row.mcpServerSlugs) === false) {
-      throw badInput('mcpServerSlugs is null for every server, or a list of slugs.');
-    }
-  }
-}
-
-/**
- * An agent's tools for its runs are absent (null: a run's default), or a list
- * of the door's tools that are off. A name the door does not have would be a
- * switch that switches nothing, so it is refused, as `setApiKeyTools` refuses
- * it for a key. So is a name given twice: a hook cannot rewrite the list it is
- * handed, and quietly storing something other than what was sent would be worse.
- */
-function assertRunToolsSound(rows: Row[]): void {
-  for (const row of rows) {
-    if (!('toolsOff' in row) || row.toolsOff === null) continue;
-    if (isStrings(row.toolsOff) === false) {
-      throw badServer("toolsOff is null for a run's default, or a list of the MCP door's tools.");
-    }
-    const unknown = (row.toolsOff as string[]).filter((name) => !DOOR_TOOL_NAMES.has(name));
-    if (unknown.length > 0) {
-      throw badServer(`The MCP door has no tool ${unknown.join(', ')}.`);
-    }
-    const repeated = (row.toolsOff as string[]).filter((name, index, names) => names.indexOf(name) !== index);
-    if (repeated.length > 0) {
-      throw badServer(`toolsOff names ${[...new Set(repeated)].join(', ')} more than once.`);
-    }
-  }
-}
-
-/**
  * Holds the caller's todos to the board's rules after a write that created or
  * changed them. Checked after the statement rather than before it: a `where`
  * may name the affected rows by anything at all, so which todos a write
@@ -441,13 +402,6 @@ export const onWrite: NonNullable<BuildSchemaConfig['onWrite']> = {
       await assertEveryProjectHasLanes(tx, userId);
       await realignLanes(tx, userId);
       await assertCompletionMatchesLane(tx, userId);
-    },
-  },
-  agents: {
-    before: async ({ args, context, tx }: WriteHookPayload) => {
-      assertServerListSound(writtenRows(args));
-      assertRunToolsSound(writtenRows(args));
-      await assertForeignKeysOwned(tx, context as Context, writtenRows(args), FOREIGN_KEYS.agents);
     },
   },
   mcpServers: {

@@ -16,26 +16,26 @@ import { FileText, Pencil, Plus, Trash2 } from '@/components/ui/icons';
 import { LoadState } from '@/components/ui/load-failure';
 import { describeError } from '@/lib/errors';
 import {
-  AgentInstructionsDocument,
-  AgentsDocument,
+  BasePromptDocument,
   CreatePromptDocument,
   DeletePromptDocument,
+  PromptLanesDocument,
   PromptsDocument,
-  SetAgentInstructionsDocument,
+  SetBasePromptDocument,
   UpdatePromptDocument,
 } from '@/lib/graphql';
 import { newId } from '@/lib/ids';
 
 // What a run is told, apart from the todo itself, is four layers: the
-// account's agent instructions, the project's description, the project's
-// prompt, and the agent's own prompt. The project's two are in the project's
+// account's base prompt, the project's description, the project's prompt, and
+// the lane's prompt, appended last. The project's two are in the project's
 // form; the other two are here. Both are a person's alone: AI can read what it
 // is told, never write it.
 
 type PromptRow = PromptFieldsFragment;
 
 /**
- * What a box of instructions stores: blank, or the default as it stands, is
+ * What the base prompt's box stores: blank, or the default as it stands, is
  * null, so the account follows the default, and a later change to it, rather
  * than a copy frozen on the day it was saved.
  *
@@ -43,39 +43,39 @@ type PromptRow = PromptFieldsFragment;
  * @param fallback - The built-in default.
  * @returns The text to store, or null for the default.
  */
-export function storedInstructions(text: string, fallback: string): string | null {
+export function storedBasePrompt(text: string, fallback: string): string | null {
   const trimmed = text.trim();
   return trimmed === '' || trimmed === fallback.trim() ? null : trimmed;
 }
 
-/** The Prompts tab: what every agent is told first, then the account's prompts. */
+/** The Prompts tab: the base prompt every run is told first, then the lanes' prompts. */
 export function PromptSettings() {
   return (
     <View className="gap-6">
-      <AgentInstructionsForm />
+      <BasePromptForm />
       <PromptManager />
     </View>
   );
 }
 
 /**
- * The account's agent instructions: sent to every agent first, before its
- * project's and its own prompt. Null is the built-in default, shown in the
- * box, so there is always something to read and edit from; Reset goes back
- * to it.
+ * The account's base prompt: the top of every run's system prompt, before the
+ * project's layers and the lane's prompt, which is appended to it. Null is the
+ * built-in default, shown in the box, so there is always something to read and
+ * edit from; Reset goes back to it.
  */
-export function AgentInstructionsForm() {
-  const query = useQuery(AgentInstructionsDocument);
+export function BasePromptForm() {
+  const query = useQuery(BasePromptDocument);
   const user = query.data?.users[0];
-  const fallback = query.data?.defaultAgentInstructions ?? '';
-  const own = user?.agentInstructions ?? null;
-  const [setInstructions, { loading: resetting }] = useMutation(SetAgentInstructionsDocument);
+  const fallback = query.data?.defaultBasePrompt ?? '';
+  const own = user?.basePrompt ?? null;
+  const [setBasePrompt, { loading: resetting }] = useMutation(SetBasePromptDocument);
   const [failure, setFailure] = useState<unknown>(null);
   const [saved, setSaved] = useState(false);
-  const initial = useMemo(() => ({ instructions: own ?? fallback }), [own, fallback]);
+  const initial = useMemo(() => ({ prompt: own ?? fallback }), [own, fallback]);
   const form = useAppForm({
     defaultValues: initial,
-    onSubmit: async ({ value }) => save(storedInstructions(value.instructions, fallback)),
+    onSubmit: async ({ value }) => save(storedBasePrompt(value.prompt, fallback)),
   });
 
   // A save, or a reset, replaces what the box started from.
@@ -83,11 +83,11 @@ export function AgentInstructionsForm() {
     form.reset(initial);
   }, [initial, form]);
 
-  async function save(instructions: string | null) {
+  async function save(prompt: string | null) {
     setFailure(null);
     setSaved(false);
     try {
-      await setInstructions({ variables: { instructions } });
+      await setBasePrompt({ variables: { prompt } });
       setSaved(true);
     } catch (error) {
       // Said beside the buttons; what was typed stays.
@@ -98,18 +98,18 @@ export function AgentInstructionsForm() {
   return (
     <CardLayout
       level={2}
-      title="Agent instructions"
-      description="Sent to every agent first, before anything else it is told: then the project’s description and prompt, then the agent’s own prompt. Clear it, or reset it, to go back to the default."
+      title="Base prompt"
+      description="The top of every run’s prompt. Then come the project’s description and prompt, and last the lane’s prompt. Clear it, or reset it, to go back to the default."
       contentSlot={
         <View className="gap-4">
-          <LoadState query={query} what="your agent instructions" count={user ? 1 : 0} />
+          <LoadState query={query} what="your base prompt" count={user ? 1 : 0} />
           {user ? (
             <form.AppForm>
               <Form className="gap-3">
-                <form.AppField name="instructions">
+                <form.AppField name="prompt">
                   {(field) => (
                     <field.TextAreaField
-                      label="Agent instructions"
+                      label="Base prompt"
                       description={own === null ? 'The default.' : 'Your own, in place of the default.'}
                       rows={6}
                       maxRows={20}
@@ -132,12 +132,12 @@ export function AgentInstructionsForm() {
                     disabled={own === null || resetting}
                     hint={own === null ? 'Already the default' : undefined}
                     title="Reset to the default?"
-                    description="Your own agent instructions are replaced by the default. This cannot be undone."
+                    description="Your own base prompt is replaced by the default. This cannot be undone."
                     confirmLabel="Reset"
                     onConfirm={() => save(null)}
                     content="Reset to default"
                   />
-                  <form.SubmitButton isEdit editLabel="Save" requireChanges aria-label="Save agent instructions" />
+                  <form.SubmitButton isEdit editLabel="Save" requireChanges aria-label="Save base prompt" />
                 </View>
               </Form>
             </form.AppForm>
@@ -149,39 +149,39 @@ export function AgentInstructionsForm() {
 }
 
 /**
- * How many of the account's agents use a prompt.
+ * How many of the account's lanes run with a prompt.
  *
  * @param promptId - The prompt.
- * @param agents - The account's agents, empty while they load.
+ * @param lanes - The account's lanes, empty while they load.
  * @returns The count.
  */
-function usersOf(promptId: string, agents: readonly { promptId: string | null }[]): number {
-  return agents.filter((agent) => agent.promptId === promptId).length;
+function usersOf(promptId: string, lanes: readonly { promptId?: string | null }[]): number {
+  return lanes.filter((lane) => lane.promptId === promptId).length;
 }
 
 /**
  * What deleting a prompt does, said before it is done.
  *
- * @param uses - How many agents use it.
+ * @param uses - How many lanes use it.
  * @returns The sentence.
  */
 export function deletePromptText(uses: number): string {
-  if (uses === 0) return 'No agent uses it. This cannot be undone.';
-  const agents = uses === 1 ? '1 agent uses it and is' : `${uses} agents use it and are`;
-  return `${agents} left with no prompt, told only your agent instructions and the project’s. This cannot be undone.`;
+  if (uses === 0) return 'No lane uses it. This cannot be undone.';
+  const lanes = uses === 1 ? '1 lane uses it and is' : `${uses} lanes use it and are`;
+  return `${lanes} left with no prompt, and its todos are no longer worked until it is given another. This cannot be undone.`;
 }
 
 /**
- * The account's prompts: what an agent is told about its job. Every account
+ * The account's prompts: what a lane's runs are told about their job. Every account
  * starts with a Planner, a Reviewer and a Worker, and they are edited and
  * deleted like any other.
  */
 export function PromptManager() {
   const query = useQuery(PromptsDocument);
-  const agents = useQuery(AgentsDocument).data?.agents ?? [];
+  const lanes = useQuery(PromptLanesDocument).data?.lanes ?? [];
   const [editing, setEditing] = useState<{ prompt: PromptRow | null } | null>(null);
-  // Its agents lose it, so they are read again.
-  const [deletePrompt] = useMutation(DeletePromptDocument, { refetchQueries: [PromptsDocument, AgentsDocument] });
+  // Its lanes lose it, so they are read again.
+  const [deletePrompt] = useMutation(DeletePromptDocument, { refetchQueries: [PromptsDocument, PromptLanesDocument] });
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const prompts = query.data?.prompts ?? [];
 
@@ -198,7 +198,7 @@ export function PromptManager() {
     <CardLayout
       level={2}
       title="Prompts"
-      description="What an agent is told about its job. Each agent picks one; edit one here and every agent using it is told the new text from its next run."
+      description="What a lane’s runs are told about their job, after your base prompt. Each lane picks one, from its menu on the board; edit one here and every lane using it gets the new text from its next run."
       actionSlot={
         <Button
           variant="positive"
@@ -223,21 +223,21 @@ export function PromptManager() {
               <EmptyState
                 compact
                 iconSlot={<FileText />}
-                title="No prompts. A prompt says what an agent’s job is: write one, then pick it for an agent."
+                title="No prompts. A prompt says what a lane’s job is: write one, then pick it for a lane."
               />
             }
           />
           <List
             label="Prompts"
             contentSlot={prompts.map((prompt) => {
-              const uses = usersOf(prompt.id, agents);
+              const uses = usersOf(prompt.id, lanes);
               return (
                 <ListItem
                   key={prompt.id}
                   title={prompt.name}
                   description={prompt.body.trim().split('\n')[0] || 'Empty'}
                   meta={
-                    <Badge variant={uses ? 'secondary' : 'outline'}>{uses === 1 ? '1 agent' : `${uses} agents`}</Badge>
+                    <Badge variant={uses ? 'secondary' : 'outline'}>{uses === 1 ? '1 lane' : `${uses} lanes`}</Badge>
                   }
                   actionSlot={
                     <>
@@ -283,7 +283,7 @@ export function PromptManager() {
 
 /**
  * Writing a prompt, or rewriting one. A name is unique in the account, so the
- * agent form's list never shows two of one name.
+ * lane's list never shows two of one name.
  */
 export function PromptFormDialog({
   open,
@@ -324,7 +324,7 @@ export function PromptFormDialog({
         open={open}
         onOpenChange={onOpenChange}
         title={isEdit ? `Edit ${prompt.name}` : 'New prompt'}
-        description="What an agent using it is told about its job: who it is, what it does with a todo, and how its reply should end."
+        description="What a lane using it tells its runs about their job: who they are, what to do with a todo, and how the reply should end."
         size="lg"
         hasUnsavedChanges={() => !form.state.isDefaultValue}
         footerSlot={

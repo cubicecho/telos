@@ -37,22 +37,22 @@ const API_KEYS_SDL = parse(`
     toolsOff: [String!]!
   }
 
-  "One tool of the MCP door, as a key's or an agent's switches list it."
+  "One tool of the MCP door, as a key's or the AI config's switches list it."
   type McpTool {
     name: String!
     "What the tool does, as an MCP client is told."
     description: String!
     "Whether it changes anything, rather than only reading."
     writes: Boolean!
-    "Whether an agent's runs may have it at all. One that may not is off for every run."
+    "Whether runs may have it at all. One that may not is off for every run."
     forRuns: Boolean!
-    "Whether a run has it when its agent's \`toolsOff\` is null: every read, and adding work and notes."
+    "Whether a run has it when the AI config's \`toolsOff\` is null: every read, and adding work and notes."
     runDefault: Boolean!
   }
 
   extend type Query {
     apiKeys: [ApiKey!]!
-    "Every tool of the MCP door, in the order a client is shown them. Settings lists a key's and an agent's switches from it."
+    "Every tool of the MCP door, in the order a client is shown them. Settings lists a key's and the AI config's switches from it."
     mcpTools: [McpTool!]!
   }
 

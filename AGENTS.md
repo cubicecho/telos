@@ -70,8 +70,8 @@ telos/
 │       ├── ai/              # Whether AI may act, and what it sees and writes: gate, switches,
 │       │                    #   reach, reads, setup, status, requests, answers, account-activity
 │       ├── mcp/             # The AI door: endpoint, door (+ door.graphql, its tools), prompts
-│       ├── agents/          # A lane's agents, their account defaults, their MCP servers and probes
-│       ├── runs/            # The runner's side: resolvers, ready (which todos an agent may start
+│       ├── agents/          # The AI config, the base prompt, prompts, MCP servers and probes
+│       ├── runs/            # The runner's side: resolvers, ready (which todos a run may start
 │       │                    #   on), tokens, artifacts, run-reach, session deletes, retention
 │       ├── board/           # Lanes (lanes.ts: the rules; lanes-resolvers.ts), live boards
 │       │                    #   (events.ts, board-changed.ts), card marks, templates
@@ -86,16 +86,16 @@ telos/
 │       ├── schema.ts        # Barrel re-exporting models/
 │       ├── relations.ts     # defineRelations config (drives the GraphQL schema)
 │       └── index.ts         # DB singleton + re-exports
-├── runner/                  # @telos/runner — works the lanes' agents; talks to telos over HTTP only
+├── runner/                  # @telos/runner — works the lanes' todos; talks to telos over HTTP only
 │   └── src/
 │       ├── embed.ts         # startRunner: how the server runs it, in its own process
 │       ├── index.ts         # Standalone entry, for a second runner on another host (needs RUNNER_KEY)
 │       ├── config.ts        # Env -> RunnerConfig
 │       ├── telos.ts         # The runner's GraphQL client (queue, claim, heartbeat, finish)
 │       ├── loop.ts          # Poll the queue, claim what telos has room for, execute
-│       ├── spec.ts          # An agent over its account's defaults, as agent-core spec layers (also @telos/runner/spec)
+│       ├── spec.ts          # The AI config as an agent-core spec layer (also @telos/runner/spec)
 │       ├── execute.ts       # One run: agent-core's runAgentLoop over a per-run MCP pool
-│       ├── tools.ts         # The pool: telos's /mcp with the run token, plus the agent's servers and hooks
+│       ├── tools.ts         # The pool: telos's /mcp with the run token, plus the AI config's servers and hooks
 │       ├── artifacts.ts     # What a run made: agent-core's artifacts as telos stores them, and notes
 │       ├── ask.ts           # ask_person: an agent stops to ask a person, and its todo waits
 │       ├── elicit.ts        # A server asking for input mid-call, turned into the run's question
@@ -331,9 +331,9 @@ the surface is not there. Key management is a person's alone (`Audience.Person` 
 `apiKey` or `agent` actor (`isAiActor`) is held to narrower rules. What it
 sees: its ability's row rules (`aiReach` in `auth/rows.ts`) narrow it to
 projects with `aiEnabled` and, in them, todos without `aiIgnored`, and hide
-everything hanging off a hidden todo; the `agents` and `mcpServers` tables are
-closed to it outright, and `agentRoster` (`ai/reads.ts`) is all it learns of
-agents — no key, prompt, base URL or MCP servers. A resolver that reads rows
+everything hanging off a hidden todo; the `mcpServers` table is
+closed to it outright, and the AI config (`ai_configs`, a server-only table)
+and prompts are a person's — AI learns no key, prompt, base URL or MCP server. A resolver that reads rows
 directly (a loader, a hand-written mutation) applies the same conditions
 (`aiProject`, `aiTodo`, `aiLane`) through `conditionsSql` — see `loadAiProject`
 and `loadAiTodo` in `core/owned.ts`, `hiddenFromAi` in `todos/resolvers.ts`,
@@ -344,9 +344,9 @@ loaded, so it states the rule in code and must follow it. What it writes:
 `AI_MUTATIONS` — projects (create, and change their name and description, nothing else:
 `holdAiProjectWrite`), todos (create, edit, move, retry, run, stop a run,
 dependencies, archive, restore, delete), notes, artifacts and board
-templates. Still a person's: the AI switches, a project's AI mode, the account's agent instructions, the
-project prompt, prompts, agents and their keys
-and MCP servers, API keys, lanes and their agents, the project's new-todo lane, bulk mutations, and archiving
+templates. Still a person's: the AI switches, a project's AI mode, the account's base prompt, the
+project prompt, prompts, the AI config and its key
+and MCP servers, API keys, lanes and their prompts, the project's new-todo lane, bulk mutations, and archiving
 or deleting a project. A new mutation is closed to AI until it is added there.
 The MCP door (`mcp/endpoint.ts`) serves only the operations written in `mcp/door.graphql`,
 and a test pins its mutations to `AI_MUTATIONS`: the tool list is the menu,
@@ -354,8 +354,8 @@ the permissions map is the lock. Each key has a switch per tool (`api_key_tools`
 `door.ts`): every tool is on until its owner turns it off in Settings, and one
 that is off is left out of the key's listing (`mcp/endpoint.ts`) *and* refused by the
 permissions map (`toolsOff` on the actor, read in `auth/actor.ts`), for the root fields the tool
-uses. A run has the same switches through its agent (`agents.tools_off`,
-edited in the agent form): null is the run default (`runToolsOff` in
+uses. A run has the same switches through the AI config (`ai_configs.tools_off`,
+edited in Settings → AI): null is the run default (`runToolsOff` in
 `door.ts`: every read, `set_todo_dependencies` and the note tools; not
 `create_todo`, since a run's pieces of its own todo come back in its reply),
 computed in code so a tool the door gains later is off for a run until
@@ -370,22 +370,23 @@ that is `finishRun`'s to decide: a run rewrites its todo with a refine. A mutati
 `RUN_REACH` or `RUN_REACH_EXEMPT`, which a test holds. The AI switches sit
 above all of this. `/mcp` is a 404 unless the instance's switch is on.
 
-**Agents work the board only in lanes, and only through the runner.** Four
+**AI works the board only in lanes, and only through the runner.** Four
 ideas, one name each:
 
-- **Agent** — a model and the prompt it works from (`agents`, `promptId` →
-  `prompts`); a blank field inherits the account's agent defaults.
-- **Lane** — a column. Given an `agentId`, each ready todo in it becomes a run.
+- **AI config** — the account's one model setup (`ai_configs`, one row per
+  account): every run uses it. A blank field is agent-core's default.
+- **Lane** — a column. Given a `promptId` (→ `prompts`), each ready todo in it
+  becomes a run, told that prompt after the account's base prompt.
   `onSuccessLaneId`/`onFailureLaneId` are its success and failure routes,
   `wipLimit` how many it works at once (under the instance's run limit,
   `instance_settings.runLimit`, which an admin sets in Settings), `maxAttempts` how many failures it
   takes before leaving the todo for a person.
-- **Run** — one agent working one todo. It ends in success or failure, with
+- **Run** — the AI config working one todo with its lane's prompt. It ends in success or failure, with
   a report, and may rewrite (refine) or split its todo.
 - **Board template** — as below.
 
-There is no lane prompt and no per-lane contract: what a lane asks for is its
-agent's prompt, and every reply is read the same way (`verdictOf` in
+There is no per-lane contract: what a lane asks for is its prompt, and every
+reply is read the same way (`verdictOf` in
 `runs/resolvers.ts`). A reply that opens with FAIL fails and takes the failure
 route; one that opens with PASS passes; anything else is a report and passes.
 A passing run may refine its todo with a fenced `refine` block (`title`,
@@ -399,7 +400,7 @@ that lane's success route instead, unless that is the done lane, so they are
 not planned twice (`piecesLaneId`). A one-item `todos` block is read as a
 refine, and a reply with both blocks fails: a todo is refined or split.
 
-**An umbrella is done when its pieces are.** No agent works one (`readyTodos`
+**An umbrella is done when its pieces are.** No run works one (`readyTodos`
 skips `split_at`) and it has no dependency edges to its pieces: `aiStatus`
 calls it `waiting` (`LaneTally.waiting`), and `Todo.pieceCount` and
 `donePieceCount` say how far it has got. The `todos_settle_umbrella` triggers
@@ -450,7 +451,7 @@ tool's arguments. Holding the call open while a person answers on the todo is
 later work: it needs the run to stay leased while it waits.
 
 Plan approval needs no code of its own: a
-lane with no agent and no route is a resting place, and the app's "Plan, then
+lane with no prompt and no route is a resting place, and the app's "Plan, then
 approve" template starter (`app/src/lib/template-starters.ts`) is Plan → Approve
 (resting) → Doing → Done, where a person moving the plan on is the approval.
 
@@ -466,31 +467,31 @@ made of four layers, every one of them a person's to write, from the broadest
 to the narrowest, a blank one left out (`systemPromptFor` in
 `runner/src/prompts.ts`):
 
-1. **The account's agent instructions** (`users.agentInstructions`). Null means
-   the built-in default, `DEFAULT_AGENT_INSTRUCTIONS` in `db/src/prompt-seeds.ts`:
+1. **The account's base prompt** (`users.basePrompt`). Null means
+   the built-in default, `DEFAULT_BASE_PROMPT` in `db/src/prompt-seeds.ts`:
    a short core (one todo, say plainly when a tool fails, the reply settles the
    todo, `ask_person` rather than guess, never both refine and split). A person
-   edits it in Settings, and Reset writes null, back to the default. The server
-   resolves null before the claim (`assignment.agentInstructions`), so the
+   edits it in Settings → Prompts, and Reset writes null, back to the default. The server
+   resolves null before the claim (`assignment.basePrompt`), so the
    runner never holds a copy of the default.
 2. **The project's description.**
 3. **The project's prompt** (`projects.prompt`): what every agent working its
    todos should do there, such as where artifacts go and the repo's conventions.
-4. **The agent's prompt** (`agents.promptId` → `prompts.body`, the claim's
-   `agent.prompt`). None means the layer is left out.
+4. **The lane's prompt** (`lanes.promptId` → `prompts.body`, the claim's
+   `ai.prompt`), appended to the rest. A lane with none is not worked.
 
-There is no built-in protocol past the agent instructions, and that one can be
+There is no built-in protocol past the base prompt, and that one can be
 edited. How a reply is read never changes with the text (`verdictOf`,
-`readReply`), so what an agent must say for each outcome lives in the prompt
-for that kind of agent. Every account starts with three prompts,
+`readReply`), so what a run must say for each outcome lives in the prompt
+for that kind of lane. Every account starts with three prompts,
 `SEEDED_PROMPTS` in `db/src/prompt-seeds.ts`, seeded when the account is made:
 **Planner** (refine with a fenced `refine` block, or split with a fenced
 `todos` block), **Reviewer** (PASS or FAIL as the bare first line, then each
 criterion met or not met, with evidence it found itself) and **Worker** (plan,
 do the work, check each criterion, end with Changes, Verification and Open
 questions). They are ordinary rows: a person may edit, delete or add to them.
-Deleting a prompt leaves its agents with none (`on delete set null`). Prompts,
-the agent instructions and the project prompt are a person's: AI reaches none
+Deleting a prompt leaves its lanes with none (`on delete set null`), and they
+stop being worked. Prompts, the base prompt and the project prompt are a person's: AI reaches none
 of them, through GraphQL or the MCP door (`AI_PROJECT_COLUMNS` leaves the
 project prompt out), and the door's guide says so.
 
@@ -500,7 +501,12 @@ migration removed both: a non-empty global context became the default
 instructions plus that text, a non-empty project context was appended to the
 project prompt, every account was given the three seeded prompts, every agent
 was pointed at its account's Worker (`MIGRATED_AGENT_PROMPT`), and
-`agents.system_prompt` was dropped. A test pins the migration's seed text to
+`agents.system_prompt` was dropped. The ai_config migrations later replaced
+agents with the one AI config: the account's agent defaults became it (with the
+MCP servers and tool switches of the agent most of its lanes used), each lane
+took its agent's prompt (an agent with none got an empty prompt of its name, so
+its lanes stay worked), templates' `agentId` became `promptId`, the agent
+instructions became the base prompt, and each todo kept its oldest session. A test pins the migration's seed text to
 `prompt-seeds.ts`.
 The runner (`@telos/runner`, which never
 imports `@telos/db`) runs inside the server's process: `index.ts` starts it
@@ -514,7 +520,7 @@ used by both the queue and the claim, and it checks every AI switch itself.
 A project has one AI setting with four modes (`AiMode`, `setProjectAiMode`, a
 person's only): OFF is `projects.aiEnabled` off, and AUTO, LANE and FOLLOW are
 it on with `projects.runMode` (`auto`, `lane`, `follow`; `lane` by default) saying
-how far its lanes' agents go by themselves. OFF keeps the run mode, so opening the
+how far its lanes go by themselves. OFF keeps the run mode, so opening the
 project again restores it; `setProjectAiEnabled` still opens and closes it alone.
 In `auto` every ready todo is worked. Otherwise `readyTodos` takes only a todo a person asked
 for with `runTodo`, which sets `todos.runRequestedAt`, or, in `follow`, one with
@@ -524,7 +530,7 @@ clears it when the todo moves, is done, archived or ignored. A follow outlives t
 claim and the move, so every lane the todo goes on to works it; the same trigger
 clears it when the todo is done, archived or ignored, leaving `follow` clears the
 project's (`dropFollows`), and closing the project clears both (`dropRunRequests`). `runTodo` never gets round
-the AI switches, a lane without an agent, a blocker or the WIP limit, and it is
+the AI switches, a lane without a prompt, a blocker or the WIP limit, and it is
 also a retry: its `run` event is a person's arrival in the lane, as
 `retryTodo`'s is. Changing the run mode cancels nothing. `aiStatus` reads the
 same rules back: such a todo is `parked` with `awaitsRun` until asked for, and
@@ -539,58 +545,48 @@ something to mark. It is applied with AI off too, because notes are not an AI
 feature; the run half needs AI on for the instance, the account and the
 project. "Failed" is `RUN_FAILED` and `failuresSinceTouched` in `ready.ts`,
 the same the queue and `aiStatus` use: do not write a second definition.
-`claimRun` returns a run token (`x-run-token`) the agent uses to reach `/mcp`
+`claimRun` returns a run token (`x-run-token`) the run uses to reach `/mcp`
 as the `agent` actor, scoped to the run's owner, and only while the run is
 live. `finishRun` decides the verdict and the move on the server; the runner
 only reports. A switch turned off (`ai-switches.ts`, `aiIgnored`) sets
 `cancelRequestedAt` on live runs, the next heartbeat tells the runner to stop,
-and a stopped run writes nothing. `agents.apiKey` is excluded from the schema;
-it is written with `setAgentApiKey` and read only by the runner, in a claim.
+and a stopped run writes nothing. `ai_configs.apiKey` is excluded from the
+schema; it is written with `setAiConfigApiKey` and read only by the runner, in a claim.
 
-**An agent says only what is different about it.** `agent_defaults` (one row
-per account, a server-only table, `agents/agent-defaults-resolvers.ts`) is the layer
-under every agent the account has: endpoint, model, whether that model is a
-remote agent (below), sampling, reasoning effort,
-reasoning replay (agent-core's `reasoningReplay`, a check-constrained
-`all`/`tool-loop`/`none`), tool discovery, the tool-picking model, iterations,
-timeout and retries. A null on the agent
-inherits the default, a null there agent-core's `RESOLVED_DEFAULTS`; zero and
-an empty string are values, never "inherit". The claim (`claimRun`,
-`claimDraft`) hands the runner the agent and its account's `defaults`, and
-`runner/src/spec.ts` resolves them with agent-core's `parseSpec` and
-`resolveAgentSpec`: do not write a second merge. The remote agent flag is the
-one layer field agent-core's spec has no place for, so `resolveRemoteAgent`
-beside `resolveAgent` layers it, with the model it describes: an agent that
-names a model goes by its own flag (null is false), and one that inherits the
-model inherits the default's flag. So an agent saved before the flag existed
-never becomes a remote agent because its default model is one. `resolveAgent`
-hands the flag back with the config. The server imports that same
+**Every run uses the account's AI config.** `ai_configs` (one row per account,
+a server-only table, `agents/ai-config-resolvers.ts`: `aiConfig`, `setAiConfig`,
+`setAiConfigApiKey`) holds the endpoint, model, whether that model is a remote
+agent (below), sampling, reasoning effort, reasoning replay (agent-core's
+`reasoningReplay`, a check-constrained `all`/`tool-loop`/`none`), tool
+discovery, the tool-picking model, iterations, timeout and retries, the MCP
+servers runs reach and the door's tools runs have off. A null is agent-core's
+`RESOLVED_DEFAULTS`; zero and an empty string are values, never "default".
+`setAiConfig` replaces the whole row. The claim (`claimRun`, `runnerAi`)
+hands the runner the config as `ai.config`, and `runner/src/spec.ts`
+`resolveConfig` resolves it with agent-core's `parseSpec` and
+`resolveAgentSpec`: do not write a second merge. The server imports that same
 module (`@telos/runner/spec`) for what Settings shows a blank will be and for
-the model a run records. The default key is write-only, as an agent's is
-(`setAgentDefaultsApiKey`, `hasApiKey`), and goes through `resolveApiKey`: an
-agent with a base URL of its own never gets the key entered for another, and
-the runner's own environment key is never used. An agent with `enabled` off
-is not queued (`readyTodos`), and `aiStatus` parks its lanes' todos saying
-so.
+the model a run records. The key is write-only (`hasApiKey`) and goes through
+`resolveApiKey`, so it is sent only to the base URL it was entered with
+(`keyFor`), and the runner's own environment key is never used. An account
+with no config, or one with no endpoint and model, fails its runs saying where
+to set one (`unrunnable`).
 
 **A remote agent runs its own loop, and is sent nothing it did not choose.**
 An endpoint such as ai-router serves whole agents as models, and its `/models`
 entry says so: agent-core's `probeEndpoint` reads `agent_core.kind` into
 `ModelInfo.remoteAgent`, and `agentModels` (`listModels`) hands that on as
 `AgentModel.remoteAgent`, with the card's `name` and `description`. Picking one
-in the agent form or the defaults form sets that layer's `remote_agent`
-(`agents` and `agent_defaults` both have it, nullable, in `LAYER_FIELDS`),
-takes the context length from the card, and in the agent form its name too
-while the name is blank. Picking any other model, or typing one the list does
-not have, sets it false, and clearing the model sets it back to null, so the
-flag is inherited with the model (`remoteAgentOfPick` in `endpoint-fields.tsx`).
-Both forms show the card's description under the model, the agent form the
-inherited one's too, and grey out what the remote agent decides itself
-(`REMOTE_AGENT_FIELDS` in `agent-settings-fields.ts`) when the model they run,
-their own or inherited, is one (`remoteModel` in `lib/agents.ts`, which reads
-the draft by `resolveRemoteAgent`'s rule, and `ResolvedAgentSettings.remoteAgent`).
-The claim hands both layers' flags to the runner, which resolves the layers as
-always and, when the flag resolves on, runs them through `remoteAgentConfig`
+in the AI config form sets `ai_configs.remote_agent` and takes the context
+length from the card. Picking any other model, or typing one the list does
+not have, sets it false, and clearing the model sets it back to null
+(`remoteAgentOfPick` in `endpoint-fields.tsx`). The form shows the card's
+description under the model, and greys out what the remote agent decides itself
+(`REMOTE_AGENT_FIELDS` in `model-settings-fields.ts`) when the model is one
+(`remoteModel` in `lib/ai-config.ts`, and `ResolvedAiSettings.remoteAgent`). The
+form is drawn only once the config has loaded, so filling the model in does not
+read as a new pick and clear the flag. The claim hands the flag to the runner,
+which, when it is on, runs the config through `remoteAgentConfig`
 (`runner/src/spec.ts`): `remoteAgent: true`, no temperature, max tokens,
 reasoning effort or reasoning replay, since ai-router refuses a field its
 agent's policy did not allow and the agent's own sampling should win, and every
@@ -605,20 +601,20 @@ through `finishRun` or, for the agent, through `/mcp` with the run token; its
 tests import server code only to stand a real telos up. Each run gets its own
 MCP pool, because the telos server in it carries that run's token. Telos
 never runs a command on the runner's host or touches its disk: a lane, a
-server and an agent belong to a user, and a command there would run with the
+server and the AI config belong to a user, and a command there would run with the
 runner's rights. `RUNNER_ALLOW_STDIO` and the other retired switches are no
 longer read (`configWarnings` says so at start).
 
 **Telos runs no stdio MCP servers.** Every server is a URL (streamable HTTP):
 `mcp_servers.url` is NOT NULL and there is no command, arguments, working
 directory or environment to give (the no_stdio_mcp migration deleted the rows
-that had no URL, and took their slugs out of agents' lists). The runner refuses
+that had no URL, and took their slugs out of agents' lists, as they were then). The runner refuses
 a stdio row defensively anyway, should an older server send one
 (`serverConfig` returns null, `unreachable` says why), and a pasted
 `.mcp.json` lists a command entry as not supported and never creates it.
 
-**MCP servers are the account's, and an agent names the ones it reaches.**
-`mcp_servers` holds one row per server; `agents.mcp_server_slugs` is null (every
+**MCP servers are the account's, and the AI config names the ones runs reach.**
+`mcp_servers` holds one row per server; `ai_configs.mcp_server_slugs` is null (every
 enabled server, including ones added later), `[]` (none) or a list of slugs
 (exactly those). A list only narrows: a slug that names no server is left out
 and the run says so (`mcpNotices` on the claim, shown as a notice), never read
@@ -626,8 +622,8 @@ as "all"; a server switched off is left out without a word. The server works
 the list out (`serversFor` in `server/src/agents/mcp-servers.ts`) and hands the runner
 the rows in slug order, so a run's tools come in the same order every time.
 The slug is what the tools are named under (`slug__tool`), so renaming one is
-followed into agents' lists by the `mcp_servers_rename` trigger; deleting one
-is not. `headers` are secrets, as an agent's key is: excluded from the schema,
+followed into the AI config's list by the `mcp_servers_rename` trigger; deleting one
+is not. `headers` are secrets, as the AI config's key is: excluded from the schema,
 written one at a time with `setMcpServerSecret` (kind `HEADER`, the only one),
 readable only as names (`headerNames`) and sent only to the runner. `testMcpServer`
 tests a saved server by id, so the test has its secrets, and `finishProbe`
@@ -679,13 +675,13 @@ An MCP
 server may carry `hooks` (agent-mcp-pool's `ToolHook`) and `hiddenTools`;
 invalid hooks are dropped with a notice, and a failing hook never fails a run.
 The todo is the hooks' session and each run a turn of it: `claimRun` records
-the session in `todo_sessions` (one row per todo and agent, a server-only
-table) and says whether this run opens it (`opensSession`, true when no agent
-had worked the todo; asked of the sessions and not of `turn`, because
+the session in `todo_sessions` (one row per todo, unique on `todo_id`, a
+server-only table) and says whether this run opens it (`opensSession`, true
+when no run had worked the todo, in any lane; asked of the sessions and not of `turn`, because
 retention prunes runs). That run fires `sessionStart` ahead of `beforeExchange`,
 and every run fires `afterExchange` and `sessionEnd`.
 
-**A deleted todo owes its agents' servers a `sessionDelete`, and the delete
+**A deleted todo owes the AI config's servers a `sessionDelete`, and the delete
 never waits for it.** `todo_sessions.todo_id` has no foreign key: the
 `todos_end_sessions` trigger stamps `deleted_at` on a hard delete by any path
 (a project's delete included; archiving is not a delete), and the runner
@@ -707,12 +703,12 @@ generated queries and no project filter, which are already the account's own,
 and reuses the project's rows (`RunRow`, `ArtifactRow`, `ArchivedTodoList`,
 `RunDialog`). What those cannot say is in `ai/account-activity.ts`,
 both a person's (`Audience.Person`) and behind `requireAi`: `accountSpend` adds
-up a window's runs by project and by agent, over
+up a window's runs by project and by model, over
 every project the account owns, and returns `keptSince` when run retention is
 shorter than the window; `accountHandedBack` is the todos in `workStates`'s
 `handedBack` state, the latest run first, so the page and the sidebar count
 list the same todos. A todo that failed with attempts left is not among them:
-its agent tries again, and its card marks the failure. An artifact's row must draw
+its lane tries again, and its card marks the failure. An artifact's row must draw
 without its todo. The sidebar link and the route both go when `useAi().on` is
 false.
 

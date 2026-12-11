@@ -3,8 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import SettingsScreen from '../../../../../app/(app)/settings';
 
 // Settings is tabbed: General always; AI once there is anything to switch; and
-// Agents, MCP servers and Prompts only with AI on, since there is nothing to set up in
-// them before. A link to a tab that is not there lands on General.
+// MCP servers and Prompts only with AI on, since there is nothing to set up in
+// them before. A link to a tab that is not there lands on General, and an old
+// link to Agents lands on AI, where the AI config is now.
 
 const state = vi.hoisted(() => ({
   params: {} as { tab?: string },
@@ -19,7 +20,6 @@ vi.mock('@/lib/ai', () => ({ useAi: () => state.ai }));
 // What each tab holds has its own tests; here only which one is showing counts.
 vi.mock('@/components/domain/ai/ai-settings', () => ({
   AiSettings: () => 'AI switches',
-  AgentSettings: () => 'Agent settings',
 }));
 vi.mock('@/components/domain/ai/mcp-server-manager', () => ({ McpServerManager: () => 'MCP servers list' }));
 vi.mock('@/components/domain/ai/prompt-settings', () => ({ PromptSettings: () => 'Prompt forms' }));
@@ -44,22 +44,21 @@ describe('the settings tabs', () => {
   });
 
   it('offer only General and AI while AI is off for the account', () => {
-    open('agents', { on: false, settings: true });
+    open('mcp', { on: false, settings: true });
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['General', 'AI']);
     expect(screen.getByRole('tab', { name: 'General' })).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('add Agents, MCP servers and Prompts once AI is on, and open the one the link names', () => {
+  it('add MCP servers and Prompts once AI is on, and send an old Agents link to AI', () => {
     open('agents', { on: true, settings: true });
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
       'General',
       'AI',
-      'Agents',
       'MCP servers',
       'Prompts',
     ]);
-    expect(screen.getByRole('tab', { name: 'Agents' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByText(/Agent settings/)).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'AI' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText(/AI switches/)).toBeInTheDocument();
   });
 
   it('open the MCP servers tab from its link', () => {

@@ -12,7 +12,7 @@ import {
 } from '../board.ts';
 import { createTestDb, type TestClient, type TestDb } from '../helpers.ts';
 
-// The lanes' agents as a person reads them, and sending a todo round again.
+// The worked lanes as a person reads them, and sending a todo round again.
 
 let db: TestDb;
 let board: Board;
@@ -64,7 +64,7 @@ describe('aiStatus', () => {
     expect(byId.get(queued)).toMatchObject({ state: 'QUEUED', reason: null });
     expect(byId.get(running)).toMatchObject({ state: 'RUNNING', liveRunId: run.runId });
     expect(byId.get(blocked)).toMatchObject({ state: 'BLOCKED', reason: 'Waiting on Queued.' });
-    expect(byId.get(parked)).toMatchObject({ state: 'PARKED', reason: 'In progress has no agent.' });
+    expect(byId.get(parked)).toMatchObject({ state: 'PARKED', reason: 'In progress has no prompt.' });
 
     const [project] = now.projects;
     expect(project.lanes[0]).toMatchObject({ station: true, queued: 1, running: 1, blocked: 1 });

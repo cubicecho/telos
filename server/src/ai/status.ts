@@ -53,7 +53,7 @@ const AI_STATUS_SDL = parse(`
   type LaneTally {
     laneId: ID!
     name: String!
-    "Whether an agent works this lane."
+    "Whether the lane has a prompt, so its todos are worked."
     station: Boolean!
     isDone: Boolean!
     handedBack: Int!
@@ -99,7 +99,7 @@ const RETRY_EVENT = 'retry' as const;
 const RUN_EVENT = 'run' as const;
 
 /**
- * Finds a todo a lane's agent could be nudged about: the caller's, not archived,
+ * Finds a todo a lane's run could be nudged about: the caller's, not archived,
  * in a lane, and not being worked now.
  *
  * @param context - The request.
@@ -110,7 +110,7 @@ const RUN_EVENT = 'run' as const;
 async function restingTodo(context: Context, id: string, db: DB): Promise<AnyRow> {
   const todo = await loadOwnedTodo(context, id, db);
   if (todo.laneId === null) {
-    throw badInput('It is in no lane, so no agent can take it. Move it to a lane with an agent.');
+    throw badInput('It is in no lane, so no run can take it. Move it to a lane with a prompt.');
   }
   const [live] = await db
     .select({ id: dbSchema.runs.id })
@@ -174,14 +174,14 @@ async function whyNotRunnable(db: DB, todo: AnyRow): Promise<string | null> {
     project_archived: boolean;
     lane_name: string;
     is_done: boolean;
-    has_agent: boolean;
+    has_prompt: boolean;
     split: boolean;
     blockers: string | null;
     question: string | null;
   }>(
     await db.execute(sql`
       SELECT
-        p.ai_enabled, p.archived_at IS NOT NULL AS project_archived, l.name AS lane_name, l.is_done, l.agent_id IS NOT NULL AS has_agent,
+        p.ai_enabled, p.archived_at IS NOT NULL AS project_archived, l.name AS lane_name, l.is_done, l.prompt_id IS NOT NULL AS has_prompt,
         t.split_at IS NOT NULL AS split,
         (
           SELECT string_agg(b.title, ', ' ORDER BY b.title) FROM todo_dependencies d
@@ -210,8 +210,8 @@ async function whyNotRunnable(db: DB, todo: AnyRow): Promise<string | null> {
   if (row.split) {
     return 'It is split into pieces, and is done when they are.';
   }
-  if (row.has_agent === false) {
-    return `${row.lane_name} has no agent.`;
+  if (row.has_prompt === false) {
+    return `${row.lane_name} has no prompt.`;
   }
   if (row.blockers !== null) {
     return `It is waiting on ${row.blockers}.`;
@@ -279,7 +279,7 @@ export function applyAiStatusExtension(schema: GraphQLSchema): GraphQLSchema {
           .map((lane) => ({
             laneId: lane.id,
             name: lane.name,
-            station: lane.agentId != null,
+            station: lane.promptId != null,
             isDone: lane.isDone,
             ...(tallies.get(lane.id) ?? noTally()),
           })),

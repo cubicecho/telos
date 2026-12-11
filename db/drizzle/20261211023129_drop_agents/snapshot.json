@@ -1,0 +1,513 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "72ab395c-1614-4b1a-9522-34b5f05ad616",
+  "prevIds": [
+    "7baab6f7-0136-4261-8393-1abe0c9a332b"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "lanes"
+      ],
+      "writes": [
+        "s|fk|public.lanes.lanes_agent_id_agents_id_fkey",
+        "n|fk|public.lanes.lanes_agent_id_agents_id_fkey",
+        "e|fk|public.lanes.lanes_agent_id_agents_id_fkey",
+        "n|con|public.lanes.lanes_agent_id_agents_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.lanes",
+        "n|sch|public",
+        "e|col|public.lanes.agent_id"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "runs"
+      ],
+      "writes": [
+        "s|fk|public.runs.runs_agent_id_agents_id_fkey",
+        "n|fk|public.runs.runs_agent_id_agents_id_fkey",
+        "e|fk|public.runs.runs_agent_id_agents_id_fkey",
+        "n|con|public.runs.runs_agent_id_agents_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.runs",
+        "n|sch|public",
+        "e|col|public.runs.agent_id"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "todo_sessions"
+      ],
+      "writes": [
+        "s|fk|public.todo_sessions.todo_sessions_agent_id_agents_id_fkey",
+        "n|fk|public.todo_sessions.todo_sessions_agent_id_agents_id_fkey",
+        "e|fk|public.todo_sessions.todo_sessions_agent_id_agents_id_fkey",
+        "n|con|public.todo_sessions.todo_sessions_agent_id_agents_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.todo_sessions",
+        "n|sch|public",
+        "e|col|public.todo_sessions.agent_id"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "agents"
+      ],
+      "writes": [
+        "s|tbl|public.agents",
+        "n|tbl|public.agents",
+        "e|tbl|public.agents",
+        "n|rel|public.agents",
+        "n|type|public.agents"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "agent_defaults"
+      ],
+      "writes": [
+        "s|tbl|public.agent_defaults",
+        "n|tbl|public.agent_defaults",
+        "e|tbl|public.agent_defaults",
+        "n|rel|public.agent_defaults",
+        "n|type|public.agent_defaults"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "lanes",
+        "idx_lanes_agent_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_lanes_agent_id",
+        "n|idx|public.idx_lanes_agent_id",
+        "e|idx|public.idx_lanes_agent_id",
+        "n|rel|public.idx_lanes_agent_id"
+      ],
+      "reads": [
+        "e|tbl|public.lanes",
+        "n|sch|public",
+        "e|col|public.lanes.agent_id"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "runs",
+        "idx_runs_agent_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_runs_agent_id",
+        "n|idx|public.idx_runs_agent_id",
+        "e|idx|public.idx_runs_agent_id",
+        "n|rel|public.idx_runs_agent_id"
+      ],
+      "reads": [
+        "e|tbl|public.runs",
+        "n|sch|public",
+        "e|col|public.runs.agent_id"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "todo_sessions",
+        "idx_todo_sessions_agent_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_todo_sessions_agent_id",
+        "n|idx|public.idx_todo_sessions_agent_id",
+        "e|idx|public.idx_todo_sessions_agent_id",
+        "n|rel|public.idx_todo_sessions_agent_id"
+      ],
+      "reads": [
+        "e|tbl|public.todo_sessions",
+        "n|sch|public",
+        "e|col|public.todo_sessions.agent_id"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "todo_sessions",
+        "uq_todo_sessions_todo_agent"
+      ],
+      "writes": [
+        "s|idx|public.uq_todo_sessions_todo_agent",
+        "n|idx|public.uq_todo_sessions_todo_agent",
+        "e|idx|public.uq_todo_sessions_todo_agent",
+        "n|rel|public.uq_todo_sessions_todo_agent"
+      ],
+      "reads": [
+        "n|tbl|public.todo_sessions",
+        "n|sch|public",
+        "e|col|public.todo_sessions.todo_id",
+        "e|col|public.todo_sessions.agent_id"
+      ],
+      "sharedWrites": [
+        "e|uniqueness|public.todo_sessions.agent_id.todo_id"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "lanes",
+        "agent_id"
+      ],
+      "writes": [
+        "s|col|public.lanes.agent_id",
+        "n|col|public.lanes.agent_id",
+        "e|col|public.lanes.agent_id"
+      ],
+      "reads": [
+        "n|tbl|public.lanes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "runs",
+        "agent_id"
+      ],
+      "writes": [
+        "s|col|public.runs.agent_id",
+        "n|col|public.runs.agent_id",
+        "e|col|public.runs.agent_id"
+      ],
+      "reads": [
+        "n|tbl|public.runs",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "todo_sessions",
+        "agent_id"
+      ],
+      "writes": [
+        "s|col|public.todo_sessions.agent_id",
+        "n|col|public.todo_sessions.agent_id",
+        "e|col|public.todo_sessions.agent_id"
+      ],
+      "reads": [
+        "n|tbl|public.todo_sessions",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "users",
+        "agent_instructions"
+      ],
+      "writes": [
+        "s|col|public.users.agent_instructions",
+        "n|col|public.users.agent_instructions",
+        "e|col|public.users.agent_instructions"
+      ],
+      "reads": [
+        "n|tbl|public.users",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"agents\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"agent_defaults\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agents\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agents\",\"user_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agents\",\"name\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agents\",\"base_url\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agents\",\"model\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agents\",\"api_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agents\",\"temperature\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agents\",\"max_tokens\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agents\",\"context_length\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agents\",\"max_tool_iterations\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agents\",\"tool_discovery\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agents\",\"tool_select_model\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agents\",\"request_timeout_seconds\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agents\",\"max_retries\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agents\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agents\",\"updated_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"lanes\",\"agent_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"runs\",\"agent_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"todo_sessions\",\"agent_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agents\",\"mcp_server_slugs\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agents\",\"tools_off\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agent_defaults\",\"user_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agent_defaults\",\"base_url\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agent_defaults\",\"model\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agent_defaults\",\"api_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agent_defaults\",\"temperature\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agent_defaults\",\"max_tokens\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agent_defaults\",\"context_length\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agent_defaults\",\"max_tool_iterations\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agent_defaults\",\"tool_discovery\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agent_defaults\",\"tool_select_model\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agent_defaults\",\"request_timeout_seconds\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agent_defaults\",\"max_retries\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agent_defaults\",\"updated_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agents\",\"enabled\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agent_defaults\",\"reasoning_effort\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agents\",\"reasoning_effort\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agents\",\"prompt_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"users\",\"agent_instructions\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agent_defaults\",\"reasoning_replay\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agents\",\"reasoning_replay\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agent_defaults\",\"remote_agent\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agents\",\"remote_agent\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"idx_agents_user_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"idx_lanes_agent_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"idx_runs_agent_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"idx_todo_sessions_agent_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"uq_todo_sessions_todo_agent\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"agents\",\"agents_user_id_users_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"lanes\",\"lanes_agent_id_agents_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"runs\",\"runs_agent_id_agents_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"todo_sessions\",\"todo_sessions_agent_id_agents_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"agent_defaults\",\"agent_defaults_user_id_users_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"agents\",\"agents_prompt_id_prompts_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"agents\",\"agents_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"agent_defaults\",\"agent_defaults_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"agents\",\"ck_agents_max_tool_iterations\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"agent_defaults\",\"ck_agent_defaults_max_tool_iterations\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"agent_defaults\",\"ck_agent_defaults_reasoning_replay\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"agents\",\"ck_agents_reasoning_replay\"]"
+    }
+  ]
+}

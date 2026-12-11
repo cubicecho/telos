@@ -2,12 +2,13 @@ import * as dbSchema from '@telos/db/schema';
 import { and, asc, eq, isNotNull, isNull, lte, or } from 'drizzle-orm';
 import { extendSchema, type GraphQLSchema, parse } from 'graphql';
 import type { MutationResolvers } from '../../__generated__/resolvers.ts';
+import { loadAiConfig } from '../agents/ai-config.ts';
 import { serversFor } from '../agents/mcp-servers.ts';
 import { attachResolvers } from '../graphql/attach-resolvers.ts';
 import { instanceAiOn } from '../instance/settings.ts';
 import { markRunnerSeen } from './runner-seen.ts';
 
-// Telling an agent's MCP servers that a todo is gone. The todo is the session
+// Telling the account's MCP servers that a todo is gone. The todo is the session
 // their hooks file things under, so a memory server that is never told keeps
 // what it filed for good. A delete happens here and the servers are reached
 // only from the runner, so the delete leaves a mark (`todo_sessions.deleted_at`,
@@ -24,15 +25,14 @@ import { markRunnerSeen } from './runner-seen.ts';
 // Applied only when the instance has AI on.
 
 const SESSION_DELETES_SDL = parse(`
-  "A deleted todo's session, which an agent's MCP servers have yet to be told is gone."
+  "A deleted todo's session, which the account's MCP servers have yet to be told is gone."
   type SessionDelete {
     id: ID!
     "The todo that was deleted: the session's id."
     todoId: ID!
-    agentName: String!
     "Which try this is, from one."
     attempt: Int!
-    "The servers the agent reaches that have a sessionDelete hook, as JSON, secrets included."
+    "The servers the AI config reaches that have a sessionDelete hook, as JSON, secrets included."
     mcpServers: String!
   }
 
@@ -58,9 +58,9 @@ const MAX_ERROR = 2000;
 const MS_PER_SECOND = 1000;
 
 /**
- * The servers, of those an agent reaches, that ask to hear of a deleted session.
+ * The servers, of those the AI config reaches, that ask to hear of a deleted session.
  *
- * @param servers - The agent's servers, whose hooks a client wrote and may be anything.
+ * @param servers - The config's servers, whose hooks a client wrote and may be anything.
  * @returns The servers with an enabled `sessionDelete` hook.
  */
 export function serversToTell<Server extends { hooks?: unknown }>(servers: Server[]): Server[] {
@@ -85,7 +85,7 @@ export function serversToTell<Server extends { hooks?: unknown }>(servers: Serve
  */
 function warnDropped(session: dbSchema.TodoSession, reason: string | null): void {
   console.warn(
-    `[sessions] gave up telling agent ${session.agentId} that todo ${session.todoId} was deleted, ` +
+    `[sessions] gave up telling the servers of account ${session.userId} that todo ${session.todoId} was deleted, ` +
       `after ${session.attempts} tries: ${reason || 'the runner never reported back'}`,
   );
 }
@@ -108,10 +108,9 @@ export function applySessionDeletesExtension(schema: GraphQLSchema): GraphQLSche
     const limit = Math.min(Math.max(args.limit ?? DEFAULT_LIMIT, 1), MAX_LIMIT);
     return context.db.transaction(async (tx) => {
       const now = new Date();
-      const owed: Array<{ session: dbSchema.TodoSession; agent: dbSchema.Agent }> = await tx
-        .select({ session: dbSchema.todoSessions, agent: dbSchema.agents })
+      const owed: Array<{ session: dbSchema.TodoSession }> = await tx
+        .select({ session: dbSchema.todoSessions })
         .from(dbSchema.todoSessions)
-        .innerJoin(dbSchema.agents, eq(dbSchema.agents.id, dbSchema.todoSessions.agentId))
         .innerJoin(dbSchema.users, eq(dbSchema.users.id, dbSchema.todoSessions.userId))
         .where(
           and(
@@ -125,8 +124,10 @@ export function applySessionDeletesExtension(schema: GraphQLSchema): GraphQLSche
         .for('update', { of: dbSchema.todoSessions, skipLocked: true });
 
       const taken = [];
-      for (const { session, agent } of owed) {
-        const servers = serversToTell((await serversFor(tx, agent)).servers);
+      for (const { session } of owed) {
+        // The servers the config reaches now: the ones a run of this todo would have told.
+        const config = await loadAiConfig(tx, session.userId);
+        const servers = serversToTell((await serversFor(tx, session.userId, config?.mcpServerSlugs ?? null)).servers);
         const spent = session.attempts >= SESSION_DELETE_ATTEMPTS;
         if (servers.length === 0 || spent) {
           // Nobody asked to hear, or a runner took the last try and never came back.
@@ -144,7 +145,6 @@ export function applySessionDeletesExtension(schema: GraphQLSchema): GraphQLSche
         taken.push({
           id: session.id,
           todoId: session.todoId,
-          agentName: agent.name,
           attempt,
           mcpServers: JSON.stringify(servers),
         });

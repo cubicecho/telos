@@ -1,5 +1,4 @@
-export * from './agent-defaults.ts';
-export * from './agents.ts';
+export * from './ai-configs.ts';
 export * from './api-key-tools.ts';
 export * from './artifacts.ts';
 export * from './auth.ts';

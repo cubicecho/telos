@@ -83,7 +83,7 @@ describe('runTodo', () => {
 
   it('is one run: the todo follows its success route and waits in the next agent lane', async () => {
     await setLane(board.person, board.lanes[0].id, { onSuccessLaneId: board.lanes[1].id });
-    await setLane(board.person, board.lanes[1].id, { agentId: board.agentId, onSuccessLaneId: board.lanes[2].id });
+    await setLane(board.person, board.lanes[1].id, { promptId: board.promptId, onSuccessLaneId: board.lanes[2].id });
     const todoId = await board.addTodo('Two agent lanes');
     await board.person.expectOk(RUN, { id: todoId });
     const run = await claim(todoId);
@@ -210,7 +210,7 @@ describe('runTodo in a project that follows what it is asked for', () => {
   async function twoAgentLanes(): Promise<void> {
     await board.person.expectOk(SET_AI_MODE, { id: board.projectId, mode: 'FOLLOW' });
     await setLane(board.person, board.lanes[0].id, { onSuccessLaneId: board.lanes[1].id });
-    await setLane(board.person, board.lanes[1].id, { agentId: board.agentId, onSuccessLaneId: board.lanes[2].id });
+    await setLane(board.person, board.lanes[1].id, { promptId: board.promptId, onSuccessLaneId: board.lanes[2].id });
   }
 
   async function following(todoId: string): Promise<boolean> {
@@ -334,11 +334,11 @@ describe('runTodo refuses', () => {
     expect(await refusal(todoId)).toEqual({ message: 'It is already done.', code: 'BAD_USER_INPUT' });
   });
 
-  it('a todo in a lane with no agent', async () => {
+  it('a todo in a lane with no prompt', async () => {
     const todoId = await board.addTodo('Nobody home');
     await board.person.expectOk(MOVE, { id: todoId, laneId: board.lanes[1].id });
     expect(await stateOf(todoId)).toMatchObject({ state: 'PARKED', awaitsRun: false });
-    expect(await refusal(todoId)).toEqual({ message: 'In progress has no agent.', code: 'BAD_USER_INPUT' });
+    expect(await refusal(todoId)).toEqual({ message: 'In progress has no prompt.', code: 'BAD_USER_INPUT' });
   });
 
   it('a todo waiting on another', async () => {

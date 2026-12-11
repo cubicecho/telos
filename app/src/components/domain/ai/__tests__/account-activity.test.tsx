@@ -59,7 +59,7 @@ function spend(extra: Record<string, unknown> = {}): MockedResponse {
             completionTokens: 1200,
           }),
           byProject: [line('p1', 'Site', 10, 40_000), line('p2', 'Docs', 4, 1200)],
-          byAgent: [line('a1', 'Reviewer', 13, 41_000), line(null, 'A deleted agent', 1, 200)],
+          byModel: [line('qwen3', 'qwen3', 13, 41_000), line(null, 'No model', 1, 200)],
           ...extra,
         },
       },
@@ -154,7 +154,7 @@ describe('AccountActivity', () => {
     expect(await screen.findByText(/An agent is working it now\./)).toBeInTheDocument();
   });
 
-  it('shows what was spent, by project and by agent', async () => {
+  it('shows what was spent, by project and by model', async () => {
     show([handedBack([]), spend(), NO_RUNS]);
 
     expect(await screen.findByText('41,200')).toBeInTheDocument();
@@ -168,10 +168,10 @@ describe('AccountActivity', () => {
     expect(within(site).getByText('40,000 tokens')).toBeInTheDocument();
     expect(within(docs).getByText('4 runs')).toBeInTheDocument();
 
-    const [reviewer, deleted] = within(screen.getByRole('list', { name: 'By agent' })).getAllByRole('listitem');
-    expect(within(reviewer).getByText('41,000 tokens')).toBeInTheDocument();
-    expect(within(deleted).getByText('A deleted agent')).toBeInTheDocument();
-    expect(within(deleted).getByText('1 run')).toBeInTheDocument();
+    const [qwen, none] = within(screen.getByRole('list', { name: 'By model' })).getAllByRole('listitem');
+    expect(within(qwen).getByText('41,000 tokens')).toBeInTheDocument();
+    expect(within(none).getByText('No model')).toBeInTheDocument();
+    expect(within(none).getByText('1 run')).toBeInTheDocument();
   });
 
   it('says where the figures start once retention has trimmed the window', async () => {
@@ -192,7 +192,7 @@ describe('AccountActivity', () => {
     ]);
 
     const [work, fix] = within(await screen.findByRole('list', { name: 'Runs' })).getAllByRole('listitem');
-    expect(within(work).getByText('Write it — Review · Reviewer')).toBeInTheDocument();
+    expect(within(work).getByText('Write it — Review · qwen3')).toBeInTheDocument();
     expect(within(work).getByText(/^Site · /)).toBeInTheDocument();
     expect(within(fix).getByText(/^Docs · /)).toBeInTheDocument();
 
@@ -200,7 +200,7 @@ describe('AccountActivity', () => {
     await vi.waitFor(() =>
       expect(within(screen.getByRole('list', { name: 'Runs' })).getAllByRole('listitem')).toHaveLength(1),
     );
-    expect(screen.getByText('Fix it — Review · Reviewer')).toBeInTheDocument();
+    expect(screen.getByText('Fix it — Review · qwen3')).toBeInTheDocument();
   });
 
   it('lists artifacts with where each came from, and draws one whose todo is gone', async () => {

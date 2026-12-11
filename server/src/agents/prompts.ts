@@ -2,14 +2,14 @@ import type { DB } from '@telos/db';
 import { SEEDED_PROMPTS } from '@telos/db/prompt-seeds';
 import * as dbSchema from '@telos/db/schema';
 
-// The prompts an agent names to be told its job (`prompts`, `agents.promptId`).
+// The prompts a lane names to tell its runs their job (`prompts`, `lanes.promptId`).
 // They are generated CRUD, a person's only (auth/rows.ts keeps AI out, and
 // permissions.ts keeps generated writes a person's); what is here is the one
 // thing CRUD cannot do: give a new account the prompts every account starts
 // with. The text is db's (prompt-seeds.ts), which the prompts migration seeded
 // the accounts there were then from.
 
-export { DEFAULT_AGENT_INSTRUCTIONS, SEEDED_PROMPTS } from '@telos/db/prompt-seeds';
+export { DEFAULT_BASE_PROMPT, SEEDED_PROMPTS } from '@telos/db/prompt-seeds';
 
 /**
  * Gives an account the seeded prompts it has not got, by name. Run when the

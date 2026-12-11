@@ -134,7 +134,7 @@ function HandedBack({ pollMs }: { pollMs: number }) {
   return (
     <Section
       title="Handed back"
-      description="Todos a lane's agent gave up on, or finished with and has nowhere to send."
+      description="Todos a lane gave up on, or finished with and has nowhere to send."
       contentSlot={
         <View className="gap-2">
           <LoadState
@@ -257,7 +257,7 @@ function AccountSpend({ pollMs }: { pollMs: number }) {
           {spend && spend.total.runs > 0 ? (
             <View className="flex-row flex-wrap gap-6">
               <SpendList label="By project" lines={spend.byProject} linked />
-              <SpendList label="By agent" lines={spend.byAgent} />
+              <SpendList label="By model" lines={spend.byModel} />
             </View>
           ) : null}
         </View>

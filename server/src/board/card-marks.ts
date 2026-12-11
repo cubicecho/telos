@@ -37,7 +37,7 @@ const CARD_MARKS_SDL = parse(`
     runId: ID
     "Failed runs since a person last touched it, as aiStatus counts them."
     attempts: Int!
-    "How many the lane it stands in allows before leaving it for a person. Null in a lane with no agent."
+    "How many the lane it stands in allows before leaving it for a person. Null in a lane with no prompt."
     maxAttempts: Int
     "What its agent asked a person and is waiting on, until a person answers. Null when nothing is."
     question: String
@@ -83,7 +83,7 @@ async function readMarks(db: DB, userId: string, projectId: string, runs: boolea
         ) AS notes,
         last.id AS run_id, last.status, last.verdict, coalesce(last.error, last.output) AS reason,
         CASE WHEN ${runs} THEN ${failuresSinceTouched(sql`t.id`)} ELSE 0 END AS attempts,
-        CASE WHEN ${runs} AND l.agent_id IS NOT NULL THEN l.max_attempts END AS max_attempts,
+        CASE WHEN ${runs} AND l.prompt_id IS NOT NULL THEN l.max_attempts END AS max_attempts,
         ${openQuestion(sql`t.id`)} AS question
       FROM todos t
       LEFT JOIN lanes l ON l.id = t.lane_id

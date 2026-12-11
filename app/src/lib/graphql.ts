@@ -236,31 +236,31 @@ export const SetInstanceRunLimitDocument = graphql(`
   }
 `);
 
-// What every agent is told first, before its project's and its own prompt: the
-// account's agent instructions. Null is the built-in default, which the server
-// hands over as `defaultAgentInstructions` so the editor can show it and Reset
-// can go back to it. A person's alone to write.
-export const AgentInstructionsDocument = graphql(`
-  query AgentInstructions {
-    defaultAgentInstructions
+// The base prompt: what every run is told first, before its project's layers
+// and its lane's prompt, which is appended to it. Null is the built-in default,
+// which the server hands over as `defaultBasePrompt` so the editor can show it
+// and Reset can go back to it. A person's alone to write.
+export const BasePromptDocument = graphql(`
+  query BasePrompt {
+    defaultBasePrompt
     users {
       id
-      agentInstructions
+      basePrompt
     }
   }
 `);
 
-export const SetAgentInstructionsDocument = graphql(`
-  mutation SetAgentInstructions($instructions: String) {
-    setAgentInstructions(instructions: $instructions) {
+export const SetBasePromptDocument = graphql(`
+  mutation SetBasePrompt($prompt: String) {
+    setBasePrompt(prompt: $prompt) {
       id
-      agentInstructions
+      basePrompt
     }
   }
 `);
 
-// Prompts: the account's library of what an agent is told about its job. An
-// agent picks one (`Agent.promptId`); every account starts with a Planner, a
+// Prompts: the account's library of what a lane's runs are told about their
+// job. A lane picks one (`Lane.promptId`); every account starts with a Planner, a
 // Reviewer and a Worker, which are as editable and deletable as any other.
 export const PromptFieldsFragment = graphql(`
   fragment PromptFields on Prompt {
@@ -275,6 +275,16 @@ export const PromptsDocument = graphql(`
   query Prompts {
     prompts(orderBy: { name: { direction: asc, priority: 1 } }) {
       ...PromptFields
+    }
+  }
+`);
+
+// Which lanes, across the account's projects, run with which prompt: for
+// saying what deleting one would leave without.
+export const PromptLanesDocument = graphql(`
+  query PromptLanes {
+    lanes {
+      ...LaneAiFields
     }
   }
 `);
@@ -353,7 +363,7 @@ export const DeleteApiKeyDocument = graphql(`
 `);
 
 // The MCP door's tools, in the order a client is shown them, for a key's
-// switches and an agent's.
+// switches and the AI config's.
 export const McpToolsDocument = graphql(`
   query McpTools {
     mcpTools {
@@ -374,17 +384,34 @@ export const SetApiKeyToolsDocument = graphql(`
   }
 `);
 
-// Agents, and the lanes they work. `apiKey` is not in the schema:
-// it is written with `setAgentApiKey`, and all that comes back is `hasApiKey`.
+// The account's AI config: the one model every run uses, and what runs may
+// reach. The key is write-only, set with `setAiConfigApiKey`. `resolved` is
+// what a run is given, and `builtIn` what a field left blank falls to.
 
-export const AgentFieldsFragment = graphql(`
-  fragment AgentFields on Agent {
-    id
-    name
+export const ResolvedAiSettingsFieldsFragment = graphql(`
+  fragment ResolvedAiSettingsFields on ResolvedAiSettings {
     baseUrl
     model
     remoteAgent
-    promptId
+    temperature
+    maxTokens
+    contextLength
+    maxToolIterations
+    toolDiscovery
+    toolSelectModel
+    reasoningEffort
+    reasoningReplay
+    requestTimeoutSeconds
+    maxRetries
+  }
+`);
+
+export const AiConfigFieldsFragment = graphql(`
+  fragment AiConfigFields on AiConfig {
+    id
+    baseUrl
+    model
+    remoteAgent
     temperature
     maxTokens
     contextLength
@@ -396,86 +423,43 @@ export const AgentFieldsFragment = graphql(`
     requestTimeoutSeconds
     maxRetries
     mcpServerSlugs
-    enabled
     toolsOff
     hasApiKey
-  }
-`);
-
-// What the account's agents inherit. The default key is write-only too, set
-// with `setAgentDefaultsApiKey`. `resolved` is what an agent that leaves a field
-// blank gets for it, and `builtIn` what a field left blank here falls to.
-
-export const ResolvedAgentSettingsFieldsFragment = graphql(`
-  fragment ResolvedAgentSettingsFields on ResolvedAgentSettings {
-    baseUrl
-    model
-    remoteAgent
-    temperature
-    maxTokens
-    contextLength
-    maxToolIterations
-    toolDiscovery
-    toolSelectModel
-    reasoningEffort
-    reasoningReplay
-    requestTimeoutSeconds
-    maxRetries
-  }
-`);
-
-export const AgentDefaultsFieldsFragment = graphql(`
-  fragment AgentDefaultsFields on AgentDefaults {
-    id
-    baseUrl
-    model
-    remoteAgent
-    temperature
-    maxTokens
-    contextLength
-    maxToolIterations
-    toolDiscovery
-    toolSelectModel
-    reasoningEffort
-    reasoningReplay
-    requestTimeoutSeconds
-    maxRetries
-    hasApiKey
     resolved {
-      ...ResolvedAgentSettingsFields
+      ...ResolvedAiSettingsFields
     }
     builtIn {
-      ...ResolvedAgentSettingsFields
+      ...ResolvedAiSettingsFields
     }
   }
 `);
 
-export const AgentDefaultsDocument = graphql(`
-  query AgentDefaults {
-    agentDefaults {
-      ...AgentDefaultsFields
+export const AiConfigDocument = graphql(`
+  query AiConfig {
+    aiConfig {
+      ...AiConfigFields
     }
   }
 `);
 
-export const SetAgentDefaultsDocument = graphql(`
-  mutation SetAgentDefaults($values: AgentDefaultsInput!) {
-    setAgentDefaults(values: $values) {
-      ...AgentDefaultsFields
+export const SetAiConfigDocument = graphql(`
+  mutation SetAiConfig($values: AiConfigInput!) {
+    setAiConfig(values: $values) {
+      ...AiConfigFields
     }
   }
 `);
 
-export const SetAgentDefaultsApiKeyDocument = graphql(`
-  mutation SetAgentDefaultsApiKey($apiKey: String) {
-    setAgentDefaultsApiKey(apiKey: $apiKey) {
+export const SetAiConfigApiKeyDocument = graphql(`
+  mutation SetAiConfigApiKey($apiKey: String) {
+    setAiConfigApiKey(apiKey: $apiKey) {
       id
       hasApiKey
     }
   }
 `);
 
-// The account's MCP servers, which its agents name by slug. `headers` are not
+// The account's MCP servers, which the AI config names by slug. `headers` are not
 // in the schema: they are written one at a time with `setMcpServerSecret`, and
 // all that comes back is their names.
 
@@ -563,9 +547,9 @@ export const McpProbeDocument = graphql(`
   }
 `);
 
-export const AgentModelsDocument = graphql(`
-  query AgentModels($baseUrl: String!, $agentId: ID, $apiKey: String) {
-    agentModels(baseUrl: $baseUrl, agentId: $agentId, apiKey: $apiKey) {
+export const AiModelsDocument = graphql(`
+  query AiModels($baseUrl: String!, $apiKey: String) {
+    aiModels(baseUrl: $baseUrl, apiKey: $apiKey) {
       id
       contextLength
       name
@@ -575,54 +559,14 @@ export const AgentModelsDocument = graphql(`
   }
 `);
 
-export const AgentsDocument = graphql(`
-  query Agents {
-    agents(orderBy: { name: { direction: asc, priority: 1 } }) {
-      ...AgentFields
-    }
-  }
-`);
-
-export const CreateAgentDocument = graphql(`
-  mutation CreateAgent($values: CreateAgentInput!) {
-    createAgent(values: $values) {
-      ...AgentFields
-    }
-  }
-`);
-
-export const UpdateAgentDocument = graphql(`
-  mutation UpdateAgent($id: UUID!, $set: UpdateAgentInput!) {
-    updateAgent(set: $set, where: { id: { eq: $id } }) {
-      ...AgentFields
-    }
-  }
-`);
-
-export const DeleteAgentDocument = graphql(`
-  mutation DeleteAgent($id: UUID!) {
-    deleteAgent(where: { id: { eq: $id } }) {
-      id
-    }
-  }
-`);
-
-export const SetAgentApiKeyDocument = graphql(`
-  mutation SetAgentApiKey($agentId: ID!, $apiKey: String) {
-    setAgentApiKey(agentId: $agentId, apiKey: $apiKey) {
-      id
-      hasApiKey
-    }
-  }
-`);
-
-// A lane's agent columns exist only while the instance has AI, so they are not
-// in `LaneFields` — every board would ask for fields the server does not have.
-// Read on their own, they land on the same normalized `Lane` rows.
-export const LaneAgentFieldsFragment = graphql(`
-  fragment LaneAgentFields on Lane {
+// A lane's AI columns (its prompt and routes) exist only while the instance has
+// AI, so they are not in `LaneFields` — every board would ask for fields the
+// server does not have. Read on their own, they land on the same normalized
+// `Lane` rows.
+export const LaneAiFieldsFragment = graphql(`
+  fragment LaneAiFields on Lane {
     id
-    agentId
+    promptId
     onSuccessLaneId
     onFailureLaneId
     archiveOnSuccess
@@ -631,23 +575,22 @@ export const LaneAgentFieldsFragment = graphql(`
   }
 `);
 
-export const ProjectLaneAgentsDocument = graphql(`
-  query ProjectLaneAgents($projectId: UUID!) {
+export const ProjectLaneAiDocument = graphql(`
+  query ProjectLaneAi($projectId: UUID!) {
     lanes(where: { projectId: { eq: $projectId } }) {
-      ...LaneAgentFields
+      ...LaneAiFields
     }
-    agents(orderBy: { name: { direction: asc, priority: 1 } }) {
+    prompts(orderBy: { name: { direction: asc, priority: 1 } }) {
       id
       name
-      model
     }
   }
 `);
 
-export const UpdateLaneAgentDocument = graphql(`
-  mutation UpdateLaneAgent($id: UUID!, $set: UpdateLaneInput!) {
+export const UpdateLaneAiDocument = graphql(`
+  mutation UpdateLaneAi($id: UUID!, $set: UpdateLaneInput!) {
     updateLane(set: $set, where: { id: { eq: $id } }) {
-      ...LaneAgentFields
+      ...LaneAiFields
     }
   }
 `);
@@ -658,7 +601,7 @@ export const UpdateLaneAgentDocument = graphql(`
 
 // A run's summary is what a list polls: no log, no prompts, no output, which
 // are the heavy parts. RunFields adds them, for a run someone has opened.
-// A run is a lane agent's work on a todo.
+// A run is one turn of work on a todo in its lane.
 export const RunSummaryFieldsFragment = graphql(`
   fragment RunSummaryFields on Run {
     id
@@ -673,10 +616,6 @@ export const RunSummaryFieldsFragment = graphql(`
     startedAt
     finishedAt
     cancelRequestedAt
-    agent {
-      id
-      name
-    }
     lane {
       id
       name
@@ -794,11 +733,8 @@ export const ProjectActivityDocument = graphql(`
       id
       todoId
       laneId
+      model
       cancelRequestedAt
-      agent {
-        id
-        name
-      }
     }
     spent: runsAggregate(where: { projectId: { eq: $projectId }, startedAt: { gte: $since } }) {
       count
@@ -1302,7 +1238,7 @@ export const AiStatusDocument = graphql(`
 export const AiSetupDocument = graphql(`
   query AiSetup {
     aiSetup {
-      agent
+      model
       station
       stationProjectIds
       projectAi
@@ -1450,7 +1386,7 @@ export const SpendLineFieldsFragment = graphql(`
   }
 `);
 
-/** What the account's runs spent since `since`, by project and by agent. */
+/** What the account's runs spent since `since`, by project and by model. */
 export const AccountSpendDocument = graphql(`
   query AccountSpend($since: DateTime!) {
     accountSpend(since: $since) {
@@ -1463,14 +1399,14 @@ export const AccountSpendDocument = graphql(`
       byProject {
         ...SpendLineFields
       }
-      byAgent {
+      byModel {
         ...SpendLineFields
       }
     }
   }
 `);
 
-/** The todos, across projects, that their lanes' agents handed back. */
+/** The todos, across projects, that their lanes handed back. */
 export const AccountHandedBackDocument = graphql(`
   query AccountHandedBack {
     accountHandedBack {

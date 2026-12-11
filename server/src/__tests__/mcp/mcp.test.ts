@@ -34,7 +34,6 @@ const READS = [
   'runs',
   'run_events',
   'artifacts',
-  'agents',
   'spend',
   'board_templates',
 ];
@@ -561,36 +560,17 @@ eraSuite('working the board', () => {
   });
 });
 
-eraSuite('the board’s agents and runs', () => {
-  /** A board with an agent lane, an agent and a key, which runs only what it is asked to. */
-  async function agentBoard() {
+eraSuite('the board’s runs', () => {
+  /** A board with a worked lane, an AI config and a key, which runs only what it is asked to. */
+  async function runBoard() {
     const b = await createBoard(db, 'a@example.com');
     const { id: keyId, key } = await mintApiKey(authFor(db), { userId: b.userId, name: 'claude' });
     await b.person.expectOk(SET_AI_MODE, { id: b.projectId, mode: 'LANE' });
     return { ...b, keyId, key };
   }
 
-  it('lists the agents and their lanes, and nothing secret about them', async () => {
-    const b = await agentBoard();
-    const client = await connect(await serve(), b.key);
-    const result = await call(client, 'agents');
-    expect(result.agentRoster).toEqual([
-      expect.objectContaining({
-        id: b.agentId,
-        name: 'Worker',
-        model: 'tiny',
-        hasApiKey: true,
-        lanes: [expect.objectContaining({ laneId: b.lanes[0].id })],
-      }),
-    ]);
-    const text = JSON.stringify(result);
-    expect(text).not.toContain('sk-secret');
-    expect(text).not.toContain('llm.test');
-    expect(text).not.toContain('Do the work.');
-  });
-
   it('asks for a run, reads it and its log, stops it, and sends the todo round again', async () => {
-    const b = await agentBoard();
+    const b = await runBoard();
     const todo = await b.addTodo('Work me');
     const client = await connect(await serve(), b.key);
     expect((await call(client, 'run_todo', { id: todo })).runTodo.runRequestedAt).not.toBeNull();
@@ -612,14 +592,14 @@ eraSuite('the board’s agents and runs', () => {
   });
 
   it('says what the account has spent', async () => {
-    const b = await agentBoard();
+    const b = await runBoard();
     const client = await connect(await serve(), b.key);
     const { aiSpend } = await call(client, 'spend', { since: new Date(0).toISOString() });
     expect(aiSpend.total).toMatchObject({ runs: 0, totalTokens: 0 });
   });
 
   it('saves a board as a template and gives a new board one', async () => {
-    const b = await agentBoard();
+    const b = await runBoard();
     const client = await connect(await serve(), b.key);
     const { saveBoardTemplate } = await call(client, 'save_board_template', {
       projectId: b.projectId,
@@ -638,25 +618,23 @@ eraSuite('the board’s agents and runs', () => {
     );
   });
 
-  /** A run of a fresh todo on the agent lane's board, and its token. */
-  async function liveRun(b: Awaited<ReturnType<typeof agentBoard>>) {
+  /** A run of a fresh todo on the worked lane's board, and its token. */
+  async function liveRun(b: Awaited<ReturnType<typeof runBoard>>) {
     const todoId = await b.addTodo('Worked');
     await b.person.expectOk('mutation ($id: ID!) { runTodo(id: $id) { id } }', { id: todoId });
     const { runId, token } = (await runnerClient(db).expectOk(CLAIM, { todoId, laneId: b.lanes[0].id })).claimRun;
     return { todoId, runId, token: token as string };
   }
 
-  const SET_AGENT = `mutation ($id: UUID!, $set: UpdateAgentInput!) {
-    updateAgent(set: $set, where: { id: { eq: $id } }) { id toolsOff }
-  }`;
+  const SET_CONFIG = `mutation ($values: AiConfigInput!) { setAiConfig(values: $values) { id toolsOff } }`;
 
-  /** Sets which door tools the lane's agent has off for its runs; null is the run default. */
-  async function setRunTools(b: Awaited<ReturnType<typeof agentBoard>>, off: string[] | null) {
-    await b.person.expectOk(SET_AGENT, { id: b.agentId, set: { toolsOff: off } });
+  /** Sets which door tools the AI config has off for runs; null is the run default. */
+  async function setRunTools(b: Awaited<ReturnType<typeof runBoard>>, off: string[] | null) {
+    await b.person.expectOk(SET_CONFIG, { values: { baseUrl: 'http://llm.test/v1', model: 'tiny', toolsOff: off } });
   }
 
-  it('gives a run reading, ordering and notes, unless its agent says otherwise', async () => {
-    const b = await agentBoard();
+  it('gives a run reading, ordering and notes, unless the AI config says otherwise', async () => {
+    const b = await runBoard();
     const { todoId, token } = await liveRun(b);
     const url = await serve();
     const run = await connectRun(url, token);
@@ -674,7 +652,7 @@ eraSuite('the board’s agents and runs', () => {
     await callMissing(run, 'create_todo', { projectId: b.projectId, title: 'Follow-up' });
     await call(run, 'add_todo_note', { todoId, body: 'Halfway.' });
 
-    // Its agent switches the rest on, all but `answer_todo` (a run asks with
+    // The AI config switches the rest on, all but `answer_todo` (a run asks with
     // the runner's `ask_person`).
     await setRunTools(b, []);
     const opened = await connectRun(url, token);
@@ -690,7 +668,7 @@ eraSuite('the board’s agents and runs', () => {
   });
 
   it('holds a run to its own todo’s tree and what it made, whatever its switches say', async () => {
-    const b = await agentBoard();
+    const b = await runBoard();
     await setRunTools(b, []);
     const { todoId, token } = await liveRun(b);
     const elsewhere = await b.addTodo('Someone else’s');
@@ -734,7 +712,7 @@ eraSuite('the board’s agents and runs', () => {
   });
 
   it('holds a run to its own board', async () => {
-    const b = await agentBoard();
+    const b = await runBoard();
     await setRunTools(b, []);
     const { token } = await liveRun(b);
     const { createProject } = await b.person.expectOk('mutation { createProject(values: { name: "Other" }) { id } }');
@@ -744,26 +722,20 @@ eraSuite('the board’s agents and runs', () => {
     );
   });
 
-  it('keeps an agent’s switches to tools the door has', async () => {
-    const b = await agentBoard();
-    const unknown = await b.person.expectError(SET_AGENT, {
-      id: b.agentId,
-      set: { toolsOff: ['move_todo', 'teleport'] },
-    });
+  it('keeps the AI config’s switches to tools the door has', async () => {
+    const b = await runBoard();
+    const unknown = await b.person.expectError(SET_CONFIG, { values: { toolsOff: ['move_todo', 'teleport'] } });
     expect(unknown.code).toBe('BAD_USER_INPUT');
     expect(unknown.message).toMatch(/teleport/);
-    const shape = await b.person.expectError(SET_AGENT, { id: b.agentId, set: { toolsOff: 'move_todo' } });
-    expect(shape.code).toBe('BAD_USER_INPUT');
-    const twice = await b.person.expectError(SET_AGENT, {
-      id: b.agentId,
-      set: { toolsOff: ['move_todo', 'move_todo'] },
-    });
+    const shape = await b.person.expectError(SET_CONFIG, { values: { toolsOff: [{ name: 'move_todo' }] } });
+    expect(shape.message).toMatch(/String/);
+    const twice = await b.person.expectError(SET_CONFIG, { values: { toolsOff: ['move_todo', 'move_todo'] } });
     expect(twice.code).toBe('BAD_USER_INPUT');
     expect(twice.message).toMatch(/move_todo more than once/);
   });
 
   it('lists which tools a run may have, and which it has by default', async () => {
-    const b = await agentBoard();
+    const b = await runBoard();
     const { mcpTools } = await b.person.expectOk('{ mcpTools { name forRuns runDefault } }');
     const named = (name: string) => mcpTools.find((tool: { name: string }) => tool.name === name);
     expect(named('todos')).toEqual({ name: 'todos', forRuns: true, runDefault: true });
@@ -881,7 +853,8 @@ eraSuite('what a key may not do', () => {
         'mutation($id: UUID!) { updateLane(set: { name: "x" }, where: { id: { eq: $id } }) { id } }',
         { id: b.lanes.todo },
       ],
-      ['mutation { createAgent(values: { name: "x", baseUrl: "http://x.test", model: "m" }) { id } }', {}],
+      ['mutation { setAiConfig(values: { baseUrl: "http://x.test", model: "m" }) { id } }', {}],
+      ['mutation { setAiConfigApiKey(apiKey: "x") { id } }', {}],
       ['mutation { createApiKey(name: "x") { key } }', {}],
     ];
     for (const [query, variables] of attempts) {
@@ -890,11 +863,13 @@ eraSuite('what a key may not do', () => {
     expect(await rowOf(todo)).toMatchObject({ laneId: b.lanes.todo, completedAt: null, archivedAt: null });
   });
 
-  it('cannot read the agents table itself', async () => {
+  it('cannot read the AI config, whose key it would carry', async () => {
     const b = await board();
-    await db.insert(dbSchema.agents).values({ userId: b.userId, name: 'Secret', baseUrl: 'http://x.test', model: 'm' });
+    await db.insert(dbSchema.aiConfigs).values({ userId: b.userId, baseUrl: 'http://x.test', apiKey: 'sk-secret' });
     const key = createClient(db, b.userId, { ai: true, actor: keyActor(b) });
-    expect((await key.expectOk('{ agents { id } }')).agents).toEqual([]);
+    expect((await key.expectError('{ aiConfig { baseUrl } }')).code).toBe('FORBIDDEN');
+    // The table generates nothing to read it by.
+    expect((await key.expectError('{ aiConfigs { userId } }')).message).toMatch(/aiConfigs/);
   });
 });
 

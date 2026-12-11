@@ -9,7 +9,7 @@ import {
   AiStateDocument,
   CancelRunDocument,
   CardMarksDocument,
-  ProjectLaneAgentsDocument,
+  ProjectLaneAiDocument,
   RetryTodoDocument,
   RunTodoDocument,
 } from '@/lib/graphql';
@@ -33,11 +33,11 @@ function aiState(instance: boolean, account: boolean) {
   };
 }
 
-function laneAgent(id: string, agentId: string | null) {
+function laneAi(id: string, promptId: string | null) {
   return {
     __typename: 'Lane',
     id,
-    agentId,
+    promptId,
     onSuccessLaneId: null,
     onFailureLaneId: null,
     archiveOnSuccess: false,
@@ -74,8 +74,8 @@ const LIVE = new Map([
       id: 'r1',
       todoId: 't1',
       laneId: 'l2',
+      model: 'qwen3:14b',
       cancelRequestedAt: null,
-      agent: { __typename: 'Agent' as const, id: 'a1', name: 'Reviewer' },
     },
   ],
 ]);
@@ -114,12 +114,12 @@ const NO_MARKS = {
   maxUsageCount: Number.POSITIVE_INFINITY,
 };
 
-const LANE_AGENTS = {
-  request: { query: ProjectLaneAgentsDocument, variables: { projectId: 'p1' } },
+const LANE_PROMPTS = {
+  request: { query: ProjectLaneAiDocument, variables: { projectId: 'p1' } },
   result: {
     data: {
-      lanes: [laneAgent('l1', null), laneAgent('l2', 'a1')],
-      agents: [{ __typename: 'Agent', id: 'a1', name: 'Reviewer', model: null }],
+      lanes: [laneAi('l1', null), laneAi('l2', 'p1')],
+      prompts: [{ __typename: 'Prompt', id: 'p1', name: 'Reviewer' }],
     },
   },
 };
@@ -156,22 +156,21 @@ async function laneMenu(lane: string) {
   return screen.findByRole('menuitem', { name: 'Rename' });
 }
 
-describe('Board lane agents', () => {
-  it('offers no lane agent settings while the instance has AI off', async () => {
-    const laneAgents = vi.fn();
+describe('Board lane prompts', () => {
+  it('offers no lane prompt settings while the instance has AI off', async () => {
+    const laneAi = vi.fn();
     board(
       [
         aiState(false, false),
-        { request: { query: ProjectLaneAgentsDocument, variables: { projectId: 'p1' } }, result: laneAgents },
+        { request: { query: ProjectLaneAiDocument, variables: { projectId: 'p1' } }, result: laneAi },
       ],
       true,
     );
     await new Promise((resolve) => setTimeout(resolve, 20));
 
     await laneMenu('Review');
-    expect(screen.queryByRole('menuitem', { name: 'Agent…' })).not.toBeInTheDocument();
-    expect(screen.queryByText('Agent')).not.toBeInTheDocument();
-    expect(laneAgents).not.toHaveBeenCalled();
+    expect(screen.queryByRole('menuitem', { name: 'Prompt…' })).not.toBeInTheDocument();
+    expect(laneAi).not.toHaveBeenCalled();
   });
 
   it('offers none while the project has AI off, even with the account on', async () => {
@@ -179,32 +178,18 @@ describe('Board lane agents', () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
 
     await laneMenu('Review');
-    expect(screen.queryByRole('menuitem', { name: 'Agent…' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Prompt…' })).not.toBeInTheDocument();
   });
 
-  it('marks a lane’s agent, and offers its settings, with AI on throughout', async () => {
-    board(
-      [
-        aiState(true, true),
-        {
-          request: { query: ProjectLaneAgentsDocument, variables: { projectId: 'p1' } },
-          result: {
-            data: {
-              lanes: [laneAgent('l1', null), laneAgent('l2', 'a1')],
-              agents: [{ __typename: 'Agent', id: 'a1', name: 'Reviewer', model: null }],
-            },
-          },
-        },
-      ],
-      true,
-    );
+  it('marks a lane’s prompt, and offers its settings, with AI on throughout', async () => {
+    board([aiState(true, true), LANE_PROMPTS], true);
 
-    expect(await screen.findByLabelText('Worked by Reviewer')).toBeInTheDocument();
-    // Only the lane with an agent is one.
-    expect(screen.getAllByText('Agent')).toHaveLength(1);
+    expect(await screen.findByLabelText('Worked with the Reviewer prompt')).toBeInTheDocument();
+    // Only the lane with a prompt is marked.
+    expect(screen.getAllByLabelText(/^Worked with/)).toHaveLength(1);
 
     await laneMenu('Review');
-    expect(screen.getByRole('menuitem', { name: 'Agent…' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Prompt…' })).toBeInTheDocument();
   });
 
   it('marks a card an agent is working, and watches it work', async () => {
@@ -212,14 +197,14 @@ describe('Board lane agents', () => {
     board(
       [
         aiState(true, true),
-        LANE_AGENTS,
+        LANE_PROMPTS,
         runMock(fullRun('r1', 'running', { events: [{ kind: 'tool_call', name: 'read_file', text: '{}' }] })),
       ],
       true,
       { todos: [CARD], live: LIVE },
     );
 
-    expect(await screen.findByText('Working · Reviewer')).toBeInTheDocument();
+    expect(await screen.findByText('Working · qwen3:14b')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Watch the agent work “Write it”' }));
     const dialog = await screen.findByRole('dialog');
     expect(await within(dialog).findByRole('log', { name: 'Run log' })).toHaveTextContent('→ read_file({})');
@@ -238,7 +223,7 @@ describe('Board lane agents', () => {
     board(
       [
         aiState(true, true),
-        LANE_AGENTS,
+        LANE_PROMPTS,
         { request: { query: RetryTodoDocument, variables: { id: 't1' } }, result: retried },
       ],
       true,
@@ -255,7 +240,7 @@ describe('Board lane agents', () => {
     board(
       [
         aiState(true, true),
-        LANE_AGENTS,
+        LANE_PROMPTS,
         { request: { query: RunTodoDocument, variables: { id: 't1' } }, result: asked },
       ],
       true,
@@ -267,13 +252,13 @@ describe('Board lane agents', () => {
   });
 
   it('says a card that was asked for waits on an agent, and does not offer to ask twice', async () => {
-    board([aiState(true, true), LANE_AGENTS], true, { todos: [CARD], live: new Map(), waiting: RUN_REQUESTED });
+    board([aiState(true, true), LANE_PROMPTS], true, { todos: [CARD], live: new Map(), waiting: RUN_REQUESTED });
     expect(await screen.findByText('Waiting for an agent')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Run “Write it” now' })).not.toBeInTheDocument();
   });
 
   it('says a followed card waits on the next lane’s agent by itself', async () => {
-    board([aiState(true, true), LANE_AGENTS], true, { todos: [CARD], live: new Map(), waiting: FOLLOWING });
+    board([aiState(true, true), LANE_PROMPTS], true, { todos: [CARD], live: new Map(), waiting: FOLLOWING });
     expect(await screen.findByText('Following · waiting for an agent')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Run “Write it” now' })).not.toBeInTheDocument();
   });
@@ -283,7 +268,7 @@ describe('Board lane agents', () => {
     board(
       [
         aiState(true, true),
-        LANE_AGENTS,
+        LANE_PROMPTS,
         {
           request: { query: RunTodoDocument, variables: { id: 't1' } },
           result: { errors: [new GraphQLError('An agent is working it now.')] },
@@ -311,7 +296,7 @@ describe('Board lane agents', () => {
     board(
       [
         aiState(true, true),
-        LANE_AGENTS,
+        LANE_PROMPTS,
         runMock(fullRun('r1', 'running')),
         { request: { query: CancelRunDocument, variables: { id: 'r1' } }, result: cancelled },
       ],

@@ -2,13 +2,13 @@ import { pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
 
 import { users } from './users.ts';
 
-// What an agent is told its job is: a prompt the account keeps, and an agent
-// names (agents.promptId). Every account starts with the seeded ones
+// What a lane's runs are told their job is: a prompt the account keeps, and a
+// lane names (lanes.promptId). Every account starts with the seeded ones
 // (prompt-seeds.ts), which are its own to change or delete like any other.
-// It comes last in a run's system prompt, after the account's agent
-// instructions and the project's description and prompt.
+// It comes last in a run's system prompt, after the account's base prompt and
+// the project's description and prompt.
 //
-// A person's only: AI reaches no prompt (auth/rows.ts), as it reaches no agent.
+// A person's only: AI reaches no prompt (auth/rows.ts).
 export const prompts = pgTable(
   'prompts',
   {

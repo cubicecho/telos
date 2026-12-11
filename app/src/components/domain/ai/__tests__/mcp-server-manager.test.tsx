@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { GraphQLError } from 'graphql';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  AgentsDocument,
+  AiConfigDocument,
   CreateMcpServerDocument,
   DeleteMcpServerDocument,
   McpProbeDocument,
@@ -38,34 +38,53 @@ const SERVER = {
   headerNames: [],
 };
 
-const AGENT = {
-  __typename: 'Agent',
-  id: 'a1',
-  name: 'Reviewer',
-  baseUrl: 'http://localhost:11434/v1',
-  model: 'qwen3:14b',
-  promptId: null,
+const BUILT_IN = {
+  __typename: 'ResolvedAiSettings',
+  baseUrl: '',
+  model: '',
+  remoteAgent: false,
+  temperature: 0.7,
+  maxTokens: 0,
+  contextLength: 0,
+  maxToolIterations: 20,
+  toolDiscovery: false,
+  toolSelectModel: '',
+  reasoningEffort: '',
+  reasoningReplay: 'all',
+  requestTimeoutSeconds: null,
+  maxRetries: 0,
+};
+
+const CONFIG = {
+  __typename: 'AiConfig',
+  id: 'u1',
+  baseUrl: null,
+  model: null,
+  remoteAgent: null,
   temperature: null,
   maxTokens: null,
   contextLength: null,
-  maxToolIterations: 20,
-  toolDiscovery: false,
+  maxToolIterations: null,
+  toolDiscovery: null,
   toolSelectModel: null,
   reasoningEffort: null,
   reasoningReplay: null,
   requestTimeoutSeconds: null,
   maxRetries: null,
-  mcpServerSlugs: null,
+  mcpServerSlugs: null as string[] | null,
   toolsOff: null,
   hasApiKey: false,
+  resolved: BUILT_IN,
+  builtIn: BUILT_IN,
 };
 
 function servers(rows: unknown[]) {
   return { request: { query: McpServersDocument }, result: { data: { mcpServers: rows } } };
 }
 
-function agents(rows: unknown[]) {
-  return { request: { query: AgentsDocument }, result: { data: { agents: rows } } };
+/** The AI config, as far as which servers runs reach goes. */
+function config(mcpServerSlugs: string[] | null = null) {
+  return { request: { query: AiConfigDocument }, result: { data: { aiConfig: { ...CONFIG, mcpServerSlugs } } } };
 }
 
 // biome-ignore lint/suspicious/noExplicitAny: MockedProvider's mock array type
@@ -99,20 +118,17 @@ describe('McpServerManager', () => {
       checkOk: false,
       checkError: 'connect ECONNREFUSED',
     };
-    manager([
-      servers([SERVER, memory, broken]),
-      agents([AGENT, { ...AGENT, id: 'a2', name: 'Writer', mcpServerSlugs: ['memory'] }]),
-    ]);
+    manager([servers([SERVER, memory, broken]), config(['memory'])]);
 
     const rows = await screen.findAllByRole('listitem');
     expect(rows).toHaveLength(3);
-    expect(await within(rows[0]).findByText('Used by Reviewer.')).toBeInTheDocument();
+    expect(await within(rows[0]).findByText('The AI config leaves it out.')).toBeInTheDocument();
     expect(within(rows[0]).getByText('Never tested.')).toBeInTheDocument();
     expect(within(rows[0]).getByText('No secrets')).toBeInTheDocument();
-    expect(within(rows[1]).getByText('Used by Reviewer, Writer.')).toBeInTheDocument();
+    expect(within(rows[1]).getByText('Runs reach it.')).toBeInTheDocument();
     expect(within(rows[1]).getByText(/^Reached\. 1 tool: recall/)).toBeInTheDocument();
     expect(within(rows[1]).getByText('1 secret set')).toBeInTheDocument();
-    expect(within(rows[2]).getByText('Switched off: no agent reaches it.')).toBeInTheDocument();
+    expect(within(rows[2]).getByText('Switched off: no run reaches it.')).toBeInTheDocument();
     expect(within(rows[2]).getByRole('alert')).toHaveTextContent(/Failed .*connect ECONNREFUSED/);
   });
 
@@ -132,7 +148,7 @@ describe('McpServerManager', () => {
     const create = vi.fn(() => ({ data: { createMcpServer: { ...SERVER, ...values } } }));
     manager([
       servers([]),
-      agents([]),
+      config(),
       { request: { query: CreateMcpServerDocument, variables: { values } }, result: create },
       servers([{ ...SERVER, ...values }]),
     ]);
@@ -156,7 +172,7 @@ describe('McpServerManager', () => {
 
   it('will not save a slug another server has, telos’s own, or a server without a URL', async () => {
     const user = userEvent.setup();
-    manager([servers([SERVER]), agents([])]);
+    manager([servers([SERVER]), config()]);
 
     await user.click(await screen.findByRole('button', { name: 'New server' }));
     await user.type(screen.getByLabelText('Slug'), 'docs');
@@ -180,7 +196,7 @@ describe('McpServerManager', () => {
     const user = userEvent.setup();
     manager([
       servers([SERVER]),
-      agents([AGENT]),
+      config(),
       {
         request: { query: UpdateMcpServerDocument, variables: { id: 's1', set: { enabled: false } } },
         result: { data: { updateMcpServer: { ...SERVER, enabled: false } } },
@@ -192,7 +208,7 @@ describe('McpServerManager', () => {
     ]);
 
     await user.click(await screen.findByRole('switch', { name: 'Docs on' }));
-    expect(await screen.findByText('Switched off: no agent reaches it.')).toBeInTheDocument();
+    expect(await screen.findByText('Switched off: no run reaches it.')).toBeInTheDocument();
 
     await user.click(screen.getByRole('switch', { name: 'Docs on' }));
     expect(await screen.findByText('The database is away.')).toBeInTheDocument();
@@ -209,7 +225,7 @@ describe('McpServerManager', () => {
     }));
     manager([
       servers([SERVER]),
-      agents([]),
+      config(),
       {
         request: {
           query: SetMcpServerSecretDocument,
@@ -257,7 +273,7 @@ describe('McpServerManager', () => {
     });
     manager([
       servers([SERVER]),
-      agents([]),
+      config(),
       {
         request: { query: TestMcpServerDocument, variables: { id: 's1' } },
         result: { data: { testMcpServer: { __typename: 'McpProbe', id: 'p1' } } },
@@ -315,7 +331,7 @@ describe('McpServerManager', () => {
     }));
     manager([
       servers([SERVER]),
-      agents([]),
+      config(),
       { request: { query: CreateMcpServerDocument, variables: { values: web } }, result: createWeb },
       {
         request: {
@@ -376,7 +392,7 @@ describe('McpServerManager', () => {
     };
     manager([
       servers([]),
-      agents([]),
+      config(),
       {
         request: { query: CreateMcpServerDocument, variables: { values } },
         result: { data: { createMcpServer: { ...SERVER, ...values } } },
@@ -413,7 +429,7 @@ describe('McpServerManager', () => {
     const drop = vi.fn(() => ({ data: { deleteMcpServer: { __typename: 'McpServer', id: 's1' } } }));
     manager([
       servers([SERVER]),
-      agents([]),
+      config(),
       { request: { query: DeleteMcpServerDocument, variables: { id: 's1' } }, result: drop },
       servers([]),
     ]);

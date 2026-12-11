@@ -14,11 +14,11 @@ import { Form } from '@/components/ui/form';
 import { FileText, Pencil, Plug, Plus, Trash2, X } from '@/components/ui/icons';
 import { LoadState } from '@/components/ui/load-failure';
 import { Switch } from '@/components/ui/switch';
-import { readServerSlugs } from '@/lib/agents';
+import { readServerSlugs } from '@/lib/ai-config';
 import { formatShortDate } from '@/lib/dates';
 import { describeError } from '@/lib/errors';
 import {
-  AgentsDocument,
+  AiConfigDocument,
   CreateMcpServerDocument,
   DeleteMcpServerDocument,
   McpProbeDocument,
@@ -42,15 +42,9 @@ import { McpJsonPasteDialog } from './mcp-json-paste-dialog';
 
 type ServerRow = McpServerFieldsFragment;
 
-/** An agent, as far as saying who reaches a server needs. */
-interface AgentUse {
-  name: string;
-  mcpServerSlugs: unknown;
-}
-
 /**
- * The account's MCP servers: the tool servers its agents may reach, kept once
- * here and named by each agent. Rendered only while AI is on, as agents are.
+ * The account's MCP servers: the tool servers runs may reach, kept once here
+ * and named by the AI config. Rendered only while AI is on.
  *
  * A server's headers are secrets. They have their own dialog,
  * which can only say which are set: their values go to the runner and nowhere
@@ -58,7 +52,7 @@ interface AgentUse {
  */
 export function McpServerManager() {
   const serversQuery = useQuery(McpServersDocument);
-  const agentsQuery = useQuery(AgentsDocument);
+  const configQuery = useQuery(AiConfigDocument);
   const [editing, setEditing] = useState<ServerRow | 'new' | null>(null);
   const [keying, setKeying] = useState<string | null>(null);
   const [pasting, setPasting] = useState(false);
@@ -67,7 +61,8 @@ export function McpServerManager() {
   const [error, setError] = useState<string | null>(null);
 
   const servers = serversQuery.data?.mcpServers ?? [];
-  const agents = agentsQuery.data?.agents ?? [];
+  // Null until it loads, then the config's list: null again there is every server.
+  const reached = configQuery.data ? readServerSlugs(configQuery.data.aiConfig.mcpServerSlugs) : undefined;
   const keyed = servers.find((server) => server.id === keying) ?? null;
 
   async function run(work: () => Promise<unknown>) {
@@ -87,7 +82,7 @@ export function McpServerManager() {
     <CardLayout
       level={2}
       title="MCP servers"
-      description="Tool servers your agents can reach. Kept once here; each agent says which it uses."
+      description="Tool servers runs can reach. Kept once here; the AI config, in the AI tab, says which runs use."
       actionSlot={
         <>
           <Button
@@ -119,7 +114,7 @@ export function McpServerManager() {
             what="your MCP servers"
             count={servers.length}
             emptySlot={
-              <EmptyState compact iconSlot={<Plug />} title="No servers yet. A server lends your agents its tools." />
+              <EmptyState compact iconSlot={<Plug />} title="No servers yet. A server lends runs its tools." />
             }
           />
           {/* Rows written out rather than ListItems: each carries its secrets and a connection
@@ -163,13 +158,13 @@ export function McpServerManager() {
                     className="hover:text-negative"
                     aria-label={`Delete ${server.name}`}
                     title={`Delete “${server.name}”?`}
-                    description="Its secrets go with it. An agent that names it carries on without it, and says so on its runs. This cannot be undone."
+                    description="Its secrets go with it. If the AI config names it, runs carry on without it and say so. This cannot be undone."
                     confirmLabel="Delete"
                     onConfirm={() => confirmDelete(server)}
                     iconSlot={<Trash2 className="h-4 w-4" />}
                   />
                 </View>
-                <Text className="text-foreground/60 text-xs">{describeUse(server, agents)}</Text>
+                <Text className="text-foreground/60 text-xs">{describeUse(server, reached)}</Text>
                 <View className="flex-row flex-wrap items-center gap-2">
                   <Button variant="outline" size="sm" onPress={() => setKeying(server.id)} content="Secrets" />
                   <Badge variant={secretCount(server) > 0 ? 'secondary' : 'outline'}>{describeSecrets(server)}</Badge>
@@ -208,18 +203,17 @@ export function McpServerManager() {
 }
 
 /**
- * Which agents reach a server: those that name it, and those that name none in
- * particular and so reach them all.
+ * Whether runs reach a server: the AI config names it, or names none in
+ * particular and so reaches them all.
  *
  * @param server - The server.
- * @param agents - The account's agents.
+ * @param reached - The config's list: null is every server, undefined not loaded yet.
  * @returns One line.
  */
-function describeUse(server: ServerRow, agents: AgentUse[]): string {
-  if (server.enabled === false) return 'Switched off: no agent reaches it.';
-  const users = agents.filter((agent) => readServerSlugs(agent.mcpServerSlugs)?.includes(server.slug) ?? true);
-  if (users.length === 0) return 'No agent uses it.';
-  return `Used by ${users.map((agent) => agent.name).join(', ')}.`;
+function describeUse(server: ServerRow, reached: string[] | null | undefined): string {
+  if (server.enabled === false) return 'Switched off: no run reaches it.';
+  if (reached === undefined) return '';
+  return reached === null || reached.includes(server.slug) ? 'Runs reach it.' : 'The AI config leaves it out.';
 }
 
 const secretCount = (server: ServerRow) => server.headerNames.length;
@@ -257,7 +251,7 @@ function McpServerTest({ server }: { server: ServerRow }) {
     else startPolling(PROBE_POLL_MS);
   }, [done, startPolling, stopPolling]);
   // The answer is also on the server's row by now: read it, so the row and the
-  // agents' pickers say the same thing.
+  // AI config's picker say the same thing.
   useEffect(() => {
     if (finished) void refetch().catch(() => undefined);
   }, [finished, refetch]);
@@ -403,8 +397,8 @@ export function McpServerFormDialog({
                 <View className="gap-1">
                   <field.InputField label="Slug" placeholder="memory" />
                   <Hint>
-                    What its tools are named under, as slug__tool, and what an agent's list holds. Renaming it follows
-                    into those lists.
+                    What its tools are named under, as slug__tool, and what the AI config's list holds. Renaming it
+                    follows into those lists.
                   </Hint>
                 </View>
               )}

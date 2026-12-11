@@ -1,9 +1,9 @@
 import { McpPool, type McpServerConfig, type ToolHook, validateHooks } from '@cubicecho/agent-mcp-pool';
 import type { Claim, McpServerRow } from './telos.ts';
 
-// The MCP servers one run may reach: those of the account's the agent names
+// The MCP servers one run may reach: those of the account's its AI config names
 // (telos works that out, and sends them in slug order), plus telos itself, which
-// the agent reaches through /mcp as the run (x-run-token). The telos door is
+// the run reaches through /mcp as the run (x-run-token). The telos door is
 // per run — its header is the run's token — so the pool is too. It opens when
 // the run starts and closes when it ends; nothing an agent reached outlives
 // its run.
@@ -23,7 +23,7 @@ function limit(value: number | undefined, least: number): number | null {
  * Why a server is left out: it has no URL. A command is a stdio server, which
  * only a telos from before they were removed would send.
  *
- * @param row The agent's entry.
+ * @param row The server's entry.
  * @returns A sentence naming it.
  */
 export function unreachable(row: McpServerRow): string {
@@ -34,14 +34,14 @@ export function unreachable(row: McpServerRow): string {
 }
 
 /**
- * An agent's server as the pool reads it, or null when this runner will not
+ * A server as the pool reads it, or null when this runner will not
  * reach it: one without a URL. A stdio server is never spawned, whatever the
  * row says.
  *
  * Hooks that do not check out are dropped, all of them: a half-applied set
  * is harder to reason about than none, and the notice says why.
  *
- * @param row The agent's entry.
+ * @param row The server's entry.
  * @param onNotice Told about hooks left out.
  * @returns The pool's config, or null.
  */
@@ -76,10 +76,10 @@ export function serverConfig(row: McpServerRow, onNotice?: (text: string) => voi
 }
 
 /**
- * The agent's servers out of the JSON telos sends, in the order it sends them.
+ * The run's servers out of the JSON telos sends, in the order it sends them.
  * Garbage is no servers.
  *
- * @param json `agent.mcpServers`.
+ * @param json `ai.mcpServers`.
  * @returns The entries.
  */
 export function readServers(json: string): McpServerRow[] {
@@ -117,8 +117,8 @@ export async function openTools(
       headers: { 'x-run-token': claim.token },
     },
   ];
-  for (const notice of claim.agent.mcpNotices ?? []) options.onNotice?.(notice);
-  for (const row of readServers(claim.agent.mcpServers)) {
+  for (const notice of claim.ai.mcpNotices ?? []) options.onNotice?.(notice);
+  for (const row of readServers(claim.ai.mcpServers)) {
     const config = serverConfig(row, options.onNotice);
     if (config) configs.push(config);
     else options.onNotice?.(unreachable(row));

@@ -4,7 +4,7 @@ import type { Actor } from '../core/context.ts';
 
 // The MCP door's tools, read from mcp/door.graphql: the one list the door serves
 // (mcp/endpoint.ts), Settings shows a switch for per key (auth/api-keys.ts) and
-// per agent (`agents.tools_off`), and the permissions map holds a key or a run
+// for runs (`ai_configs.tools_off`), and the permissions map holds a key or a run
 // to (graphql/permissions.ts). A tool is an operation in that file and nothing else, so this is never a second list to
 // keep in step with it.
 
@@ -140,17 +140,16 @@ export function onForRuns(tool: DoorTool): boolean {
   return !NOT_FOR_RUNS.has(tool.name) && (!tool.writes || RUN_DEFAULT_WRITES.has(tool.name));
 }
 
-/** The tools a run has off when its agent has never said. */
+/** The tools a run has off when the AI config has never said. */
 export const RUN_DEFAULT_OFF: readonly string[] = DOOR_TOOLS.filter((tool) => !onForRuns(tool)).map(
   (tool) => tool.name,
 );
 
 /**
- * The tools a run has off: its agent's list (`agents.tools_off`), or the
- * default when the agent has none or is gone. The ones no run has are off
- * either way.
+ * The tools a run has off: the AI config's list (`ai_configs.tools_off`), or
+ * the default when it has none. The ones no run has are off either way.
  *
- * @param stored The agent's list, as stored. Null when it has none.
+ * @param stored The config's list, as stored. Null when it has none.
  * @returns The names of the tools that are off for its runs.
  */
 export function runToolsOff(stored: unknown): ReadonlySet<string> {
@@ -160,7 +159,7 @@ export function runToolsOff(stored: unknown): ReadonlySet<string> {
 
 /**
  * The tools a caller has switched off. A key has its owner's switches, and a
- * run its agent's (both put on the actor by auth.ts); a person is not behind
+ * run the AI config's (both put on the actor by auth.ts); a person is not behind
  * the door. A run whose actor carries none, which only a test builds, gets the
  * default rather than everything.
  *

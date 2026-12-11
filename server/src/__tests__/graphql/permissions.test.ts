@@ -92,9 +92,9 @@ describe('the served schema', () => {
     expect(runnerQueue).toEqual({ code: 'FORBIDDEN', message: "runnerQueue is the runner's alone." });
 
     const key = createClient(db, userId, { ai: true, actor: { ...KEY, userId } });
-    expect(await key.expectError(`query { agentDefaults { model } }`)).toEqual({
+    expect(await key.expectError(`query { aiConfig { model } }`)).toEqual({
       code: 'FORBIDDEN',
-      message: 'agentDefaults is not open to AI.',
+      message: 'aiConfig is not open to AI.',
     });
 
     const runner = createClient(db, null, { ai: true, actor: RUNNER });
@@ -106,7 +106,7 @@ describe('the served schema', () => {
 
   it('lets nobody through to the field, which says UNAUTHENTICATED', async () => {
     const nobody = createClient(db, null, { ai: true });
-    expect((await nobody.expectError(`query { agentDefaults { model } }`)).code).toBe('UNAUTHENTICATED');
+    expect((await nobody.expectError(`query { aiConfig { model } }`)).code).toBe('UNAUTHENTICATED');
     expect((await nobody.expectError(`mutation { completeTodo(id: "x") { id } }`)).code).toBe('UNAUTHENTICATED');
   });
 });

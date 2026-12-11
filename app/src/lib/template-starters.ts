@@ -1,7 +1,7 @@
 // Boards worth starting from, offered as templates a person adds to their own
-// and then applies from "New project". A starter names no agents, since agents
-// are the account's: once applied, a person gives each working lane one (the
-// agent starters in agent-starters.ts fit them).
+// and then applies from "New project". A starter names no prompts, since
+// prompts are the account's: once applied, a person gives each working lane
+// one (the seeded Planner, Worker and Reviewer fit them).
 
 /** One lane of a starter, as a template stores it: routes are lane positions. */
 export interface StarterLane {

@@ -3,36 +3,36 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  AgentInstructionsDocument,
-  AgentsDocument,
+  BasePromptDocument,
   CreatePromptDocument,
   DeletePromptDocument,
+  PromptLanesDocument,
   PromptsDocument,
-  SetAgentInstructionsDocument,
+  SetBasePromptDocument,
   UpdatePromptDocument,
 } from '@/lib/graphql';
-import { AgentInstructionsForm, deletePromptText, PromptManager, storedInstructions } from '../prompt-settings';
+import { BasePromptForm, deletePromptText, PromptManager, storedBasePrompt } from '../prompt-settings';
 
 let minted = 0;
 vi.mock('@/lib/ids', () => ({ newId: () => `id-${++minted}` }));
 
 const DEFAULT = 'You work one todo on a Telos board.';
 
-function instructions(own: string | null) {
+function basePrompt(own: string | null) {
   return {
-    request: { query: AgentInstructionsDocument },
+    request: { query: BasePromptDocument },
     result: {
-      data: { defaultAgentInstructions: DEFAULT, users: [{ __typename: 'User', id: 'u1', agentInstructions: own }] },
+      data: { defaultBasePrompt: DEFAULT, users: [{ __typename: 'User', id: 'u1', basePrompt: own }] },
     },
   };
 }
 
-function setInstructions(sent: string | null, stored: string | null = sent) {
+function setBasePrompt(sent: string | null, stored: string | null = sent) {
   const result = vi.fn(() => ({
-    data: { setAgentInstructions: { __typename: 'User', id: 'u1', agentInstructions: stored } },
+    data: { setBasePrompt: { __typename: 'User', id: 'u1', basePrompt: stored } },
   }));
   return {
-    mock: { request: { query: SetAgentInstructionsDocument, variables: { instructions: sent } }, result },
+    mock: { request: { query: SetBasePromptDocument, variables: { prompt: sent } }, result },
     result,
   };
 }
@@ -51,33 +51,21 @@ function prompts(rows: unknown[]) {
   return { request: { query: PromptsDocument }, result: { data: { prompts: rows } } };
 }
 
-/** Agents as the manager reads them: only who uses which prompt counts here. */
-function agents(promptIds: (string | null)[]) {
+/** Lanes as the manager reads them: only which prompt each runs with counts here. */
+function lanes(promptIds: (string | null)[]) {
   return {
-    request: { query: AgentsDocument },
+    request: { query: PromptLanesDocument },
     result: {
       data: {
-        agents: promptIds.map((promptId, index) => ({
-          __typename: 'Agent',
-          id: `a${index}`,
-          name: `Agent ${index}`,
-          baseUrl: null,
-          model: null,
+        lanes: promptIds.map((promptId, index) => ({
+          __typename: 'Lane',
+          id: `l${index}`,
           promptId,
-          temperature: null,
-          maxTokens: null,
-          contextLength: null,
-          maxToolIterations: null,
-          toolDiscovery: null,
-          toolSelectModel: null,
-          reasoningEffort: null,
-          reasoningReplay: null,
-          requestTimeoutSeconds: null,
-          maxRetries: null,
-          mcpServerSlugs: null,
-          enabled: true,
-          toolsOff: null,
-          hasApiKey: false,
+          onSuccessLaneId: null,
+          onFailureLaneId: null,
+          archiveOnSuccess: false,
+          wipLimit: 1,
+          maxAttempts: 3,
         })),
       },
     },
@@ -89,34 +77,34 @@ function show(element: React.ReactElement, mocks: any[]) {
   render(<MockedProvider mocks={mocks}>{element}</MockedProvider>);
 }
 
-describe('storedInstructions', () => {
+describe('storedBasePrompt', () => {
   it('keeps what was typed, trimmed', () => {
-    expect(storedInstructions('  Use pnpm. ', DEFAULT)).toBe('Use pnpm.');
+    expect(storedBasePrompt('  Use pnpm. ', DEFAULT)).toBe('Use pnpm.');
   });
 
   it('stores blank, or the default as it stands, as null, so the account follows the default', () => {
-    expect(storedInstructions('   ', DEFAULT)).toBeNull();
-    expect(storedInstructions(`${DEFAULT}\n`, DEFAULT)).toBeNull();
+    expect(storedBasePrompt('   ', DEFAULT)).toBeNull();
+    expect(storedBasePrompt(`${DEFAULT}\n`, DEFAULT)).toBeNull();
   });
 });
 
-describe('AgentInstructionsForm', () => {
+describe('BasePromptForm', () => {
   it('shows the default while the account has written none, and says it is sent first', async () => {
-    show(<AgentInstructionsForm />, [instructions(null)]);
+    show(<BasePromptForm />, [basePrompt(null)]);
 
-    expect(await screen.findByRole('textbox', { name: 'Agent instructions' })).toHaveValue(DEFAULT);
+    expect(await screen.findByRole('textbox', { name: 'Base prompt' })).toHaveValue(DEFAULT);
     expect(screen.getByText('The default.')).toBeInTheDocument();
-    expect(screen.getByText(/Sent to every agent first/)).toBeInTheDocument();
+    expect(screen.getByText(/The top of every run’s prompt/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reset to default' })).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('saves what was typed', async () => {
     const user = userEvent.setup();
-    const saved = setInstructions(`${DEFAULT} Use pnpm.`);
-    show(<AgentInstructionsForm />, [instructions(null), saved.mock, instructions(`${DEFAULT} Use pnpm.`)]);
+    const saved = setBasePrompt(`${DEFAULT} Use pnpm.`);
+    show(<BasePromptForm />, [basePrompt(null), saved.mock, basePrompt(`${DEFAULT} Use pnpm.`)]);
 
-    const box = await screen.findByRole('textbox', { name: 'Agent instructions' });
-    const save = screen.getByRole('button', { name: 'Save agent instructions' });
+    const box = await screen.findByRole('textbox', { name: 'Base prompt' });
+    const save = screen.getByRole('button', { name: 'Save base prompt' });
     expect(save).toBeDisabled();
     await user.type(box, ' Use pnpm.');
     await user.click(save);
@@ -127,36 +115,36 @@ describe('AgentInstructionsForm', () => {
 
   it('resets the account’s own to the default, once asked twice', async () => {
     const user = userEvent.setup();
-    const reset = setInstructions(null);
-    show(<AgentInstructionsForm />, [instructions('Only ever use pnpm.'), reset.mock]);
+    const reset = setBasePrompt(null);
+    show(<BasePromptForm />, [basePrompt('Only ever use pnpm.'), reset.mock]);
 
-    expect(await screen.findByRole('textbox', { name: 'Agent instructions' })).toHaveValue('Only ever use pnpm.');
+    expect(await screen.findByRole('textbox', { name: 'Base prompt' })).toHaveValue('Only ever use pnpm.');
     expect(screen.getByText('Your own, in place of the default.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Reset to default' }));
     await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Reset' }));
 
     await waitFor(() => expect(reset.result).toHaveBeenCalled());
-    expect(await screen.findByRole('textbox', { name: 'Agent instructions' })).toHaveValue(DEFAULT);
+    expect(await screen.findByRole('textbox', { name: 'Base prompt' })).toHaveValue(DEFAULT);
   });
 });
 
 describe('deletePromptText', () => {
-  it('says how many agents lose the prompt', () => {
-    expect(deletePromptText(0)).toMatch(/^No agent uses it/);
-    expect(deletePromptText(1)).toMatch(/^1 agent uses it and is left with no prompt/);
-    expect(deletePromptText(3)).toMatch(/^3 agents use it and are left with no prompt/);
+  it('says how many lanes lose the prompt', () => {
+    expect(deletePromptText(0)).toMatch(/^No lane uses it/);
+    expect(deletePromptText(1)).toMatch(/^1 lane uses it and is left with no prompt/);
+    expect(deletePromptText(3)).toMatch(/^3 lanes use it and are left with no prompt/);
   });
 });
 
 describe('PromptManager', () => {
-  it('lists the prompts, the seeded ones among them, with how many agents use each', async () => {
-    show(<PromptManager />, [prompts(PROMPTS), agents(['p-worker', 'p-worker', 'p-reviewer', null])]);
+  it('lists the prompts, the seeded ones among them, with how many lanes use each', async () => {
+    show(<PromptManager />, [prompts(PROMPTS), lanes(['p-worker', 'p-worker', 'p-reviewer', null])]);
 
     expect(await screen.findByText('Planner')).toBeInTheDocument();
     expect(screen.getByText('You are the Worker.')).toBeInTheDocument();
-    expect(await screen.findByText('2 agents')).toBeInTheDocument();
-    expect(screen.getByText('1 agent')).toBeInTheDocument();
-    expect(screen.getByText('0 agents')).toBeInTheDocument();
+    expect(await screen.findByText('2 lanes')).toBeInTheDocument();
+    expect(screen.getByText('1 lane')).toBeInTheDocument();
+    expect(screen.getByText('0 lanes')).toBeInTheDocument();
   });
 
   it('adds a prompt, refusing a name another prompt has', async () => {
@@ -166,7 +154,7 @@ describe('PromptManager', () => {
     const create = vi.fn(() => ({ data: { createPrompt: { ...prompt('Writer', values.body), id: 'id-1' } } }));
     show(<PromptManager />, [
       prompts(PROMPTS),
-      agents([]),
+      lanes([]),
       { request: { query: CreatePromptDocument, variables: { values } }, result: create },
       prompts([...PROMPTS, { ...prompt('Writer', values.body), id: 'id-1' }]),
     ]);
@@ -189,7 +177,7 @@ describe('PromptManager', () => {
     const update = vi.fn(() => ({ data: { updatePrompt: prompt('Worker', set.body) } }));
     show(<PromptManager />, [
       prompts(PROMPTS),
-      agents([]),
+      lanes([]),
       { request: { query: UpdatePromptDocument, variables: { id: 'p-worker', set } }, result: update },
     ]);
 
@@ -202,21 +190,21 @@ describe('PromptManager', () => {
     await waitFor(() => expect(update).toHaveBeenCalled());
   });
 
-  it('deletes a prompt once asked twice, saying which agents lose it', async () => {
+  it('deletes a prompt once asked twice, saying how many lanes lose it', async () => {
     const user = userEvent.setup();
     const drop = vi.fn(() => ({ data: { deletePrompt: { __typename: 'Prompt', id: 'p-worker' } } }));
     show(<PromptManager />, [
       prompts(PROMPTS),
-      agents(['p-worker', 'p-worker']),
+      lanes(['p-worker', 'p-worker']),
       { request: { query: DeletePromptDocument, variables: { id: 'p-worker' } }, result: drop },
       prompts(PROMPTS.filter((row) => row.id !== 'p-worker')),
-      agents([null, null]),
+      lanes([null, null]),
     ]);
 
-    await screen.findByText('2 agents');
+    await screen.findByText('2 lanes');
     await user.click(screen.getByRole('button', { name: 'Delete Worker' }));
     const dialog = screen.getByRole('alertdialog');
-    expect(within(dialog).getByText(/2 agents use it and are left with no prompt/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/2 lanes use it and are left with no prompt/)).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
 
     await waitFor(() => expect(drop).toHaveBeenCalled());

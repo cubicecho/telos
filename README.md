@@ -123,7 +123,7 @@ domain.
 | `OIDC_NAME` | `SSO` | The provider's name on the login button ("Sign in with …"). |
 | `OIDC_API_AUDIENCE` | `<SERVER_URL>/graphql` | Telos's API identifier at the provider: the `aud` a provider access token must carry to be accepted as a bearer. |
 | `OIDC_DEVICE_CLIENT_ID` | — | The public client device apps (Home Assistant) use at the `OIDC_ISSUER` provider for the device flow. Telos only tells them its name, in that provider's `authConfig.ssoProviders[].deviceClientId`. A paired provider's is the one pairing registered. |
-| `AI_ENABLED` | — | Set to `false` to remove AI entirely: no MCP endpoint, no API keys, no agents, no switch in Settings. Otherwise an admin turns it on in Settings. |
+| `AI_ENABLED` | — | Set to `false` to remove AI entirely: no MCP endpoint, no API keys, no runs, no switch in Settings. Otherwise an admin turns it on in Settings. |
 | `RUNNER_POLL_SECONDS` | `5` | How long the runner waits when nothing is ready. |
 | `RUNNER_KEY` | made up at boot | Only for a second runner on another host (`runner/`, with `TELOS_URL`): set the same value on both. |
 
@@ -246,15 +246,15 @@ every level:
    remove AI outright, so not even an admin can switch it on, set
    `AI_ENABLED=false`.
 2. **The account**: Settings → AI. Off, the account's API keys stop working and
-   nothing the runner does touches its rows. On, Settings gains two tabs:
-   **Agents** (the agent defaults and the agents) and
-   **MCP servers**.
+   nothing the runner does touches its rows. On, the AI tab shows your **AI
+   config** (the model every run uses), and Settings gains two tabs: **MCP
+   servers** and **Prompts**.
 3. **The project**: its AI switch, in **Edit project**. Off, the project takes no requests and its
-   lanes' agents sit idle.
-   Under it is a second switch, **auto-run**: whether the project's agents
+   lanes sit idle.
+   Under it is a second switch, **auto-run**: whether the project's lanes
    start on todos by themselves. It is off on a new project, so switching AI on
-   starts nothing. Off, an agent works a todo only when you ask: **Run now**,
-   on its card or in its Runs tab, has the agent of the lane it stands in work
+   starts nothing. Off, a todo is worked only when you ask: **Run now**,
+   on its card or in its Runs tab, has the lane it stands in work
    it once. It then follows the lane's route and waits again. Switching auto-run off
    lets what is running finish.
 4. **The todo**: "AI ignores this". The runner leaves it alone.
@@ -262,44 +262,43 @@ every level:
 With AI on there are two doors in. **`/mcp`** is for your own agents (Claude
 Code and the like): with an API key from Settings they can read the board and
 what happened on it (lanes, runs and their logs, history, notes, blockers,
-spend, artifacts, templates, and the agents without their keys), and
+spend, artifacts and templates), and
 work it: make and rename projects, add, edit, move, retry, run, stop, archive,
 restore and delete todos, set what they wait on, write notes, record what they made for a todo (`record_artifact`: where it is
 and what to call it), and save or apply a board template. Each key has a switch
 per tool in Settings, all on until you turn one off; a tool that is off is
 neither offered to the key nor allowed to it, so a read-only key is one with
-its writing tools off. The AI switches, agents, keys, lanes and their agents, bulk
+its writing tools off. The AI switches, the AI config, prompts, keys, lanes and their prompts, bulk
 changes and deleting a project stay yours. Nothing checks what a client
 records, so the board lists it as unverified, signed with the key that said it. **The runner** is telos's own
 worker. Three ideas make it up:
 
-- an **agent** is a model and the prompt it works from;
-- a **lane** is a column; give it an agent (its menu, **Agent…**) and each
+- the **AI config** is the model every run uses, with its endpoint, key and
+  settings, the MCP servers runs reach and the tools they have;
+- a **lane** is a column; give it a prompt (its menu, **Prompt…**) and each
   ready todo there becomes a run, which on success or failure follows the
   lane's success or failure route;
-- a **run** ends in success or failure, with a report and, if the agent chose,
+- a **run** ends in success or failure, with a report and, if the model chose,
   new todos.
 
-What an agent does is in its prompt, and every reply is read the same
+What a lane's runs do is in its prompt, and every reply is read the same
 way: one that opens with FAIL sends the todo along the failure route, anything
 else passes (open with PASS to say so). A passing run can split its todo into
 new ones, which land in the lane the project sends new todos to (set in the
 project's form; the first open lane otherwise), and the todo is done when they
 all are.
-An agent picks its prompt from your **Prompts** (Settings → Prompts). Every
+A lane picks its prompt from your **Prompts** (Settings → Prompts). Every
 account starts with three: a **Planner** that makes a todo ready by rewriting or
 splitting it, a **Reviewer** that rules PASS or FAIL, and a **Worker** that does
 the work and reports. Edit them, delete them or add your own. Every run is told,
-in this order: your **agent instructions** (Settings; a short default that
+in this order: your **base prompt** (Settings → Prompts; a short default that
 **Reset** goes back to), the project's description, the project's prompt, then
-the agent's prompt. All four are yours to write; AI clients can't change them.
-Give an agent a base URL and a model, or leave those to your agent defaults. An agent's form, like the
-defaults', starts at its endpoint: type the base URL (and a key, if it wants
+the lane's prompt appended. All four are yours to write; AI clients can't change them.
+The AI config (Settings → AI) starts at its endpoint: type the base URL (and a key, if it wants
 one) and its models are listed, to pick from, with the context length each
 reports; an endpoint that lists nothing still takes a model typed by name.
 A reasoning effort (off, or a level from none to max) is sent as
-`reasoning_effort` to a model that deliberates; an agent can turn off a level its
-defaults ask for. **Send thinking back to the model** says which of its own
+`reasoning_effort` to a model that deliberates. **Send thinking back to the model** says which of its own
 messages carry its reasoning back to it: all turns (the default), only during
 tool calls, or never. Thinking models (gpt-oss, DeepSeek, Qwen3, GLM) want it
 between tool calls, and a replay that matches what they wrote keeps the
@@ -309,15 +308,15 @@ what passes instead of moving it: the todo is completed and leaves the board,
 for a pipeline whose finished work nobody needs to see in a column. The runner claims by itself in a project with auto-run on,
 and only the todos you asked for in one with it off. Each run keeps a log of its tool calls, which the
 todo shows as it goes, and a list of what it made: files it wrote, and anything
-the agent chose to record. What was made for a todo outlives it: delete the
+the run chose to record. What was made for a todo outlives it: delete the
 todo for good and its artifacts stay on the project's Artifacts list, under the
 title the todo had, until you remove them or delete the project. **MCP
-servers** are kept once, under Settings → MCP servers, and each agent reaches every one
-of them or only the ones you tick. Every server is a URL (streamable HTTP):
+servers** are kept once, under Settings → MCP servers, and runs reach every one
+of them or only the ones the AI config ticks. Every server is a URL (streamable HTTP):
 telos does not run stdio servers, so a pasted `.mcp.json` lists any command
 entries as not supported. A server's headers are secrets: you can see which are set, never their values, and only the runner is
 sent them. Test a server there and it keeps what it found, so the list shows
-which servers answer and the tools each offers. An agent that names a server
+which servers answer and the tools each offers. An AI config that names a server
 you have since deleted carries on without it, and its runs say so. A server
 can carry hooks, for example
 a memory lookup injected before each turn. The todo is the hooks' session:
@@ -334,10 +333,10 @@ there is nothing to set up. Until AI is on it only checks, every few seconds,
 whether there is anything to do.
 
 Getting a first run takes a few steps in a few places, so the app keeps a
-**setup checklist** until they are all taken: the two switches, an agent, a
-lane with an agent, the project's switch, a first request, something that lets work start
+**setup checklist** until they are all taken: the two switches, a model in your AI config, a
+lane with a prompt, the project's switch, a first request, something that lets work start
 (auto-run, or Run now), and the runner having asked for work in the last
-minute. It shows on the home page, on a project with no lane with an agent, and on the
+minute. It shows on the home page, on a project with no lane with a prompt, and on the
 project it points at. Each row is read from what is there now and links to
 where it is fixed, and the list goes away when every row is ticked. An account
 with AI off gets one line offering it on the home page, and with
@@ -346,15 +345,15 @@ with AI off gets one line offering it on the home page, and with
 A card on the board says at a glance what you would otherwise open it to find:
 how many notes you or an outside client left on it, **Sent back** when a
 reviewer rejected the work and **Run failed** when the run never finished (the
-reason is one press away on either), and how many attempts the lane's agent has
+reason is one press away on either), and how many attempts the lane has
 used of its limit. The marks update as the board does. The note count is there
 with AI off too.
 
-**Activity**, beside Agents in the sidebar, is the same thing across every
+**Activity**, in the sidebar, is the same thing across every
 project you own. At the top is what needs you: each todo that is out of
 attempts or whose last run errored, with its project, the reason, and a way to
 send it round again. Under it is what the last 30 days cost in tokens, by
-project and by agent; when your run retention is shorter than that, it says
+project and by model; when your run retention is shorter than that, it says
 which day the figures start on. Then three lists, newest first: runs,
 artifacts with the todo and project each
 came from, and archived todos with restore. A run opens as it does in its
@@ -362,7 +361,7 @@ project. The page is not there while AI is off.
 
 A note you wrote can be edited or deleted from the todo's thread, and an edited
 note says so, with the time. What a run reported, and a verdict it returned,
-stay as written: the next agent may already have been told them. An edit
+stay as written: the next run may already have been told them. An edit
 reaches the runs that start after it and no run already under way.
 
 ```bash
@@ -371,8 +370,8 @@ docker compose up --build
 # then, signed in as the admin: Settings → AI → switch on the instance, then your account
 ```
 
-Agents talk to any OpenAI-compatible endpoint, so a local Ollama works. An
-agent's base URL and the account's MCP servers are fetched from the server's host, so on
+Runs talk to any OpenAI-compatible endpoint, so a local Ollama works. The AI
+config's base URL and the account's MCP servers are fetched from the server's host, so on
 a shared instance keep it where it cannot reach anything private. The runner
 runs no commands on its host: every MCP server is a URL.
 

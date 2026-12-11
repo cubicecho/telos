@@ -44,7 +44,7 @@ function live(over: Partial<LiveRun> = {}): LiveRun {
     todoId: TODO.id,
     laneId: 'l1',
     cancelRequestedAt: null,
-    agent: { __typename: 'Agent', id: 'a1', name: 'Plumber' },
+    model: 'qwen3',
     ...over,
   } as LiveRun;
 }
@@ -68,17 +68,17 @@ function renderRow(run?: LiveRun, lanes: never[] = []) {
 }
 
 describe('TodoRow', () => {
-  it('says which agent is working it, as the board card does', () => {
+  it('says which model is working it, as the board card does', () => {
     renderRow(live());
-    expect(screen.getByText('Working · Plumber')).toBeInTheDocument();
+    expect(screen.getByText('Working · qwen3')).toBeInTheDocument();
   });
 
-  it('says when the agent has been asked to stop', () => {
+  it('says when the run has been asked to stop', () => {
     renderRow(live({ cancelRequestedAt: '2026-10-15T00:00:00Z' }));
-    expect(screen.getByText('Stopping · Plumber')).toBeInTheDocument();
+    expect(screen.getByText('Stopping · qwen3')).toBeInTheDocument();
   });
 
-  it('says nothing of an agent when none is working it', () => {
+  it('says nothing of a run when none is working it', () => {
     renderRow();
     expect(screen.queryByText(/^Working/)).not.toBeInTheDocument();
   });

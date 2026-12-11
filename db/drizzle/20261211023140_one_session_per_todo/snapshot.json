@@ -1,0 +1,57 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "241826cc-a0bd-4571-94f5-b154f03f67a5",
+  "prevIds": [
+    "72ab395c-1614-4b1a-9522-34b5f05ad616"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "todo_sessions",
+        "uq_todo_sessions_todo"
+      ],
+      "writes": [
+        "s|idx|public.uq_todo_sessions_todo",
+        "n|idx|public.uq_todo_sessions_todo",
+        "e|idx|public.uq_todo_sessions_todo",
+        "n|rel|public.uq_todo_sessions_todo"
+      ],
+      "reads": [
+        "n|tbl|public.todo_sessions",
+        "n|sch|public",
+        "n|col|public.todo_sessions.todo_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "todo_sessions",
+        "name": "uq_todo_sessions_todo",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "todo_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

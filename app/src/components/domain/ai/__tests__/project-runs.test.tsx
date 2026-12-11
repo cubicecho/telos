@@ -9,7 +9,7 @@ import { run } from './run-fixtures';
 
 const ACTIVITY: ProjectActivity = {
   live: new Map([
-    ['t1', { __typename: 'Run', id: 'r2', todoId: 't1', laneId: 'l1', cancelRequestedAt: null, agent: null }],
+    ['t1', { __typename: 'Run', id: 'r2', todoId: 't1', laneId: 'l1', model: null, cancelRequestedAt: null }],
   ]),
   stuck: new Map(),
   waiting: new Map(),
@@ -53,10 +53,10 @@ describe('ProjectRuns', () => {
 
     const list = await screen.findByRole('list', { name: 'Runs' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(2);
-    expect(within(list).getByText('Write it — Review · Reviewer')).toBeInTheDocument();
+    expect(within(list).getByText('Write it — Review · qwen3')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Failed' }));
-    await screen.findByText('Fix it — Review · Reviewer');
+    await screen.findByText('Fix it — Review · qwen3');
     expect(within(screen.getByRole('list', { name: 'Runs' })).getAllByRole('listitem')).toHaveLength(1);
   });
 });

@@ -103,7 +103,7 @@ describe('TodoHistory', () => {
     const items = screen.getAllByRole('listitem');
     expect(items.map((item) => item.textContent)).toEqual([
       expect.stringContaining('Created'),
-      expect.stringContaining('Reviewer worked it in Review'),
+      expect.stringContaining('qwen3 worked it in Review'),
       expect.stringContaining('Moved from Review to Done'),
     ]);
 

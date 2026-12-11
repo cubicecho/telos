@@ -10,7 +10,8 @@ import { users } from './users.ts';
 export interface TemplateLane {
   name: string;
   isDone: boolean;
-  agentId?: string | null;
+  /** The prompt the lane's runs are given. */
+  promptId?: string | null;
   /** The index, in this template's lanes, of the lane a success goes to. */
   onSuccess?: number | null;
   /** The index of the lane a failure goes to. */
@@ -22,7 +23,7 @@ export interface TemplateLane {
 }
 
 // A board saved to start new projects from: its lanes, in order, with their
-// agents and routes. Saved from a project (saveBoardTemplate) and applied to one
+// prompts and routes. Saved from a project (saveBoardTemplate) and applied to one
 // that has no todos yet (applyBoardTemplate), which is where the lanes are
 // checked, since a person may also edit a template's lanes directly.
 export const boardTemplates = pgTable(
