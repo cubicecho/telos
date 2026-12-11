@@ -1,3 +1,10 @@
+# [15.1.0](https://github.com/cubicecho/telos/compare/v15.0.0...v15.1.0) (2026-12-11)
+
+
+### Features
+
+* tidy AI settings and fold the sidebar ([3a60f82](https://github.com/cubicecho/telos/commit/3a60f82a8c901b16ce8a5204a2bd2f852f3ab0ad))
+
 # [15.0.0](https://github.com/cubicecho/telos/compare/v14.0.0...v15.0.0) (2026-12-11)
 
 
