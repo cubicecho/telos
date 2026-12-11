@@ -100,14 +100,12 @@ export async function assertEveryProjectHasLanes(tx: DB, userId: string): Promis
   throw badInput('A project needs at least one lane. Add another before removing this one.');
 }
 
-/** The project's done lane, or null when it has none. A retired lane (one whose option went from GitHub) is none of these. */
+/** The project's done lane, or null when it has none. */
 export async function findDoneLaneId(db: DB, projectId: string): Promise<string | null> {
   const rows: Array<{ id: string }> = await db
     .select({ id: dbSchema.lanes.id })
     .from(dbSchema.lanes)
-    .where(
-      and(eq(dbSchema.lanes.projectId, projectId), eq(dbSchema.lanes.isDone, true), isNull(dbSchema.lanes.retiredAt)),
-    )
+    .where(and(eq(dbSchema.lanes.projectId, projectId), eq(dbSchema.lanes.isDone, true)))
     .limit(1);
   return rows[0]?.id ?? null;
 }
@@ -121,9 +119,7 @@ export async function findFirstOpenLaneId(db: DB, projectId: string): Promise<st
   const rows: Array<{ id: string }> = await db
     .select({ id: dbSchema.lanes.id })
     .from(dbSchema.lanes)
-    .where(
-      and(eq(dbSchema.lanes.projectId, projectId), eq(dbSchema.lanes.isDone, false), isNull(dbSchema.lanes.retiredAt)),
-    )
+    .where(and(eq(dbSchema.lanes.projectId, projectId), eq(dbSchema.lanes.isDone, false)))
     .orderBy(asc(dbSchema.lanes.position), asc(dbSchema.lanes.createdAt))
     .limit(1);
   return rows[0]?.id ?? null;
@@ -143,7 +139,7 @@ export async function findNewTodoLaneId(db: DB, projectId: string): Promise<stri
     .select({ id: dbSchema.lanes.id })
     .from(dbSchema.projects)
     .innerJoin(dbSchema.lanes, eq(dbSchema.lanes.id, dbSchema.projects.newTodoLaneId))
-    .where(and(eq(dbSchema.projects.id, projectId), eq(dbSchema.lanes.isDone, false), isNull(dbSchema.lanes.retiredAt)))
+    .where(and(eq(dbSchema.projects.id, projectId), eq(dbSchema.lanes.isDone, false)))
     .limit(1);
   return rows[0]?.id ?? (await findFirstOpenLaneId(db, projectId));
 }

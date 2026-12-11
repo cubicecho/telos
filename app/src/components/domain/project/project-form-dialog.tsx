@@ -1,10 +1,9 @@
 import { useMutation, useQuery } from '@apollo/client';
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { Text } from 'react-native';
 import { useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
-import { FollowGithubDialog } from '@/components/domain/github/follow-github-dialog';
 import { Button } from '@/components/ui/button';
 import { Form } from '@/components/ui/form';
 import { useAi } from '@/lib/ai';
@@ -77,8 +76,6 @@ export function ProjectFormDialog({
   project?: ProjectDraft;
 }) {
   const router = useRouter();
-  // A new project can instead follow one on GitHub, which asks different questions in a dialog of its own.
-  const [following, setFollowing] = useState(false);
   // The prompt is for agents, so it is asked for only where they can work.
   const ai = useAi();
   const [createProject, { loading: creating, error: createError }] = useMutation(CreateProjectDocument);
@@ -180,91 +177,79 @@ export function ProjectFormDialog({
   const error = createError ?? updateError;
 
   return (
-    <>
-      <form.AppForm>
-        <DialogLayout
-          open={open}
-          onOpenChange={onOpenChange}
-          title={project ? 'Edit project' : 'New project'}
-          description="A project is a list of todos. Nothing more, on purpose."
-          size="md"
-          hasUnsavedChanges={() => !form.state.isDefaultValue}
-          footerSlot={
-            error ? (
-              <Text role="alert" className="text-negative text-sm">
-                {describeError(error)}
-              </Text>
-            ) : project === undefined ? (
-              <Button
-                variant="ghost"
-                content="Follow a GitHub project instead"
-                onPress={() => {
-                  onOpenChange(false);
-                  setFollowing(true);
-                }}
-              />
-            ) : null
-          }
-          footerActionsSlot={(close) => (
-            <>
-              <Button variant="outline" onPress={close} content="Cancel" />
-              <form.SubmitButton isEdit={project !== undefined} editLabel="Save" />
-            </>
-          )}
-          contentSlot={
-            <Form className="gap-4">
-              <form.AppField
-                name="name"
-                validators={{ onChange: ({ value }) => (value.trim() === '' ? 'Give the project a name.' : undefined) }}
-              >
-                {(field) => <field.InputField label="Name" autoFocus placeholder="Kitchen renovation" />}
+    <form.AppForm>
+      <DialogLayout
+        open={open}
+        onOpenChange={onOpenChange}
+        title={project ? 'Edit project' : 'New project'}
+        description="A project is a list of todos. Nothing more, on purpose."
+        size="md"
+        hasUnsavedChanges={() => !form.state.isDefaultValue}
+        footerSlot={
+          error ? (
+            <Text role="alert" className="text-negative text-sm">
+              {describeError(error)}
+            </Text>
+          ) : null
+        }
+        footerActionsSlot={(close) => (
+          <>
+            <Button variant="outline" onPress={close} content="Cancel" />
+            <form.SubmitButton isEdit={project !== undefined} editLabel="Save" />
+          </>
+        )}
+        contentSlot={
+          <Form className="gap-4">
+            <form.AppField
+              name="name"
+              validators={{ onChange: ({ value }) => (value.trim() === '' ? 'Give the project a name.' : undefined) }}
+            >
+              {(field) => <field.InputField label="Name" autoFocus placeholder="Kitchen renovation" />}
+            </form.AppField>
+            <form.AppField name="description">
+              {(field) => <field.TextAreaField label="Description" placeholder="Optional." />}
+            </form.AppField>
+            {ai.on ? (
+              <form.AppField name="prompt">
+                {(field) => (
+                  <field.TextAreaField
+                    label="Project prompt"
+                    description="Handed to every agent working this project's todos: where artifacts go, conventions to follow."
+                    placeholder="Optional."
+                  />
+                )}
               </form.AppField>
-              <form.AppField name="description">
-                {(field) => <field.TextAreaField label="Description" placeholder="Optional." />}
+            ) : null}
+            {project === undefined && templates.length > 0 ? (
+              <form.AppField name="template">
+                {(field) => (
+                  <field.SelectField
+                    label="Start from"
+                    options={[
+                      { label: 'The usual lanes', value: DEFAULT_LANES },
+                      ...templates.map((row) => ({ label: row.name, value: row.id })),
+                    ]}
+                  />
+                )}
               </form.AppField>
-              {ai.on ? (
-                <form.AppField name="prompt">
-                  {(field) => (
-                    <field.TextAreaField
-                      label="Project prompt"
-                      description="Handed to every agent working this project's todos: where artifacts go, conventions to follow."
-                      placeholder="Optional."
-                    />
-                  )}
-                </form.AppField>
-              ) : null}
-              {project === undefined && templates.length > 0 ? (
-                <form.AppField name="template">
-                  {(field) => (
-                    <field.SelectField
-                      label="Start from"
-                      options={[
-                        { label: 'The usual lanes', value: DEFAULT_LANES },
-                        ...templates.map((row) => ({ label: row.name, value: row.id })),
-                      ]}
-                    />
-                  )}
-                </form.AppField>
-              ) : null}
-              {project !== undefined && openLanes.length > 0 ? (
-                <form.AppField name="newTodoLane">
-                  {(field) => (
-                    <field.SelectField
-                      label="New todos land in"
-                      description="A request, and the todos an agent splits one into."
-                      options={[
-                        { label: 'The first open lane', value: FIRST_OPEN_LANE },
-                        ...openLanes.map((lane) => ({ label: lane.name, value: lane.id })),
-                      ]}
-                    />
-                  )}
-                </form.AppField>
-              ) : null}
-            </Form>
-          }
-        />
-      </form.AppForm>
-      <FollowGithubDialog open={following} onOpenChange={setFollowing} />
-    </>
+            ) : null}
+            {project !== undefined && openLanes.length > 0 ? (
+              <form.AppField name="newTodoLane">
+                {(field) => (
+                  <field.SelectField
+                    label="New todos land in"
+                    description="A request, and the todos an agent splits one into."
+                    options={[
+                      { label: 'The first open lane', value: FIRST_OPEN_LANE },
+                      ...openLanes.map((lane) => ({ label: lane.name, value: lane.id })),
+                    ]}
+                  />
+                )}
+              </form.AppField>
+            ) : null}
+          </Form>
+        }
+      />
+    </form.AppForm>
   );
 }

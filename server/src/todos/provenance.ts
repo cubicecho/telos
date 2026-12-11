@@ -1,5 +1,4 @@
 import type { DB } from '@telos/db';
-import type { ActorKindValue } from '@telos/db/schema';
 import { sql } from 'drizzle-orm';
 import type { Actor } from '../core/context.ts';
 
@@ -16,19 +15,13 @@ export interface Provenance {
   noteId?: string | null | undefined;
 }
 
-/** Who a history event names: a request's actor, or `github` for a change the sync pulled. */
-export type Stamp = Pick<Actor, 'keyId' | 'runId'> & { kind: Actor['kind'] | ActorKindValue };
-
-/** The sync pulling a change from a GitHub project (github/pull.ts). */
-export const GITHUB: Stamp = { kind: 'github' };
-
 /**
  * Names the actor for the rest of `tx`. Every setting is written every time,
  * so an earlier stamp in the same transaction cannot leak its reason into a
  * later change. `is_local` confines them to the transaction: outside one they
  * would outlive the request on a pooled connection.
  */
-export async function stampActor(tx: DB, actor: Stamp, provenance: Provenance = {}): Promise<void> {
+export async function stampActor(tx: DB, actor: Actor, provenance: Provenance = {}): Promise<void> {
   await tx.execute(sql`
     SELECT
       set_config('telos.actor_kind', ${actor.kind === 'anonymous' ? 'system' : actor.kind}, true),

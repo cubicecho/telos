@@ -41,7 +41,6 @@ export function LaneColumn({
   onEditAgent,
   ai,
   marks,
-  followsGithub = false,
 }: {
   lane: CachedLane;
   lanes: readonly CachedLane[];
@@ -65,11 +64,6 @@ export function LaneColumn({
   ai?: BoardAi | undefined;
   /** What the board's cards have to show, by todo id. */
   marks?: ReadonlyMap<string, CardMark> | undefined;
-  /**
-   * Set when its board changes on GitHub only: no menu, no composer, and cards that stay put. The
-   * menu's one other item, Agent…, needs AI on the project, which a followed project cannot have.
-   */
-  followsGithub?: boolean | undefined;
 }) {
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(lane.name);
@@ -127,55 +121,53 @@ export function LaneColumn({
           </>
         )}
 
-        {followsGithub ? null : (
-          <Menu>
-            <MenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={`${lane.name} lane actions`}
-                iconSlot={<Ellipsis className="h-4 w-4" />}
-              />
-            </MenuTrigger>
-            <MenuContent align="end" className="w-56">
-              <MenuItem
-                label="Rename"
-                iconSlot={<Pencil className="h-3.5 w-3.5" />}
-                focusesElsewhere
-                onSelect={() => setRenaming(true)}
-              />
-              <MenuItem
-                label="Marks work done"
-                iconSlot={<Check className={cn('h-3.5 w-3.5', !lane.isDone && 'opacity-0')} />}
-                onSelect={onToggleDone}
-              />
-              {onEditAgent ? (
-                <MenuItem label="Agent…" iconSlot={<Settings className="h-3.5 w-3.5" />} onSelect={onEditAgent} />
-              ) : null}
-              <MenuItem
-                label="Move left"
-                iconSlot={<ChevronLeft className="h-3.5 w-3.5" />}
-                disabled={index <= 0}
-                onSelect={() => onReorder(-1)}
-              />
-              <MenuItem
-                label="Move right"
-                iconSlot={<ChevronRight className="h-3.5 w-3.5" />}
-                disabled={index < 0 || index >= lanes.length - 1}
-                onSelect={() => onReorder(1)}
-              />
-              {/* The last lane has nowhere to send its todos, and a project
+        <Menu>
+          <MenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label={`${lane.name} lane actions`}
+              iconSlot={<Ellipsis className="h-4 w-4" />}
+            />
+          </MenuTrigger>
+          <MenuContent align="end" className="w-56">
+            <MenuItem
+              label="Rename"
+              iconSlot={<Pencil className="h-3.5 w-3.5" />}
+              focusesElsewhere
+              onSelect={() => setRenaming(true)}
+            />
+            <MenuItem
+              label="Marks work done"
+              iconSlot={<Check className={cn('h-3.5 w-3.5', !lane.isDone && 'opacity-0')} />}
+              onSelect={onToggleDone}
+            />
+            {onEditAgent ? (
+              <MenuItem label="Agent…" iconSlot={<Settings className="h-3.5 w-3.5" />} onSelect={onEditAgent} />
+            ) : null}
+            <MenuItem
+              label="Move left"
+              iconSlot={<ChevronLeft className="h-3.5 w-3.5" />}
+              disabled={index <= 0}
+              onSelect={() => onReorder(-1)}
+            />
+            <MenuItem
+              label="Move right"
+              iconSlot={<ChevronRight className="h-3.5 w-3.5" />}
+              disabled={index < 0 || index >= lanes.length - 1}
+              onSelect={() => onReorder(1)}
+            />
+            {/* The last lane has nowhere to send its todos, and a project
                 without a board is a project whose Board tab is empty. */}
-              <MenuItem
-                label="Delete lane"
-                iconSlot={<Trash2 className="h-3.5 w-3.5" />}
-                destructive
-                disabled={lanes.length <= 1}
-                onSelect={() => setConfirmingDelete(true)}
-              />
-            </MenuContent>
-          </Menu>
-        )}
+            <MenuItem
+              label="Delete lane"
+              iconSlot={<Trash2 className="h-3.5 w-3.5" />}
+              destructive
+              disabled={lanes.length <= 1}
+              onSelect={() => setConfirmingDelete(true)}
+            />
+          </MenuContent>
+        </Menu>
       </View>
 
       <DropLane
@@ -202,13 +194,9 @@ export function LaneColumn({
             onWatch={ai ? () => ai.onWatch(todo) : undefined}
             onRetry={ai ? () => ai.onRetry(todo) : undefined}
             onRun={ai ? () => ai.onRun(todo) : undefined}
-            followsGithub={followsGithub}
           />
         ))}
-        {todos.length === 0 && followsGithub ? (
-          <Text className="flex-1 px-1 py-2 text-foreground/60 text-xs">Nothing here on GitHub.</Text>
-        ) : null}
-        {todos.length === 0 && !followsGithub ? (
+        {todos.length === 0 ? (
           <>
             <Text className="flex-1 px-1 py-2 text-foreground/60 text-xs">Drop a todo here.</Text>
             <LaneTodoComposer laneName={lane.name} onCreate={onCreateTodo} />

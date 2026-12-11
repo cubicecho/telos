@@ -3,11 +3,8 @@ import { index, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { todos } from './todos.ts';
 import { users } from './users.ts';
 
-/**
- * Who changed a row. The server's `ActorKind`, less `anonymous`, and with `github`: the
- * sync pulling a change from a GitHub project, which is never behind a request.
- */
-export const ACTOR_KINDS = ['user', 'apiKey', 'agent', 'system', 'github'] as const;
+/** Who can be behind a request. Mirrors the server's `ActorKind`, less `anonymous`. */
+export const ACTOR_KINDS = ['user', 'apiKey', 'agent', 'system'] as const;
 export type ActorKindValue = (typeof ACTOR_KINDS)[number];
 
 /**

@@ -171,29 +171,6 @@ function assertRunRequestUntouched(args: Parameters<typeof writtenRows>[0]): voi
 }
 
 /**
- * What ties a row to GitHub, by table: written by the sync (server/src/github/),
- * which follows the project on GitHub, never by a generated write.
- */
-const SYNC_COLUMNS: Record<'projects' | 'lanes' | 'todos', readonly string[]> = {
-  projects: ['githubProjectId', 'githubFieldId', 'githubUrl', 'githubSyncedAt', 'githubSyncError'],
-  lanes: ['githubOptionId', 'retiredAt'],
-  todos: ['githubItemId', 'githubContentId', 'githubContentKind', 'githubUrl'],
-};
-
-/**
- * Refuses a generated write that states a column the sync owns.
- *
- * @param args The mutation's arguments.
- * @param table The table written.
- * @returns Nothing.
- */
-function assertSyncColumnsUntouched(args: Parameters<typeof writtenRows>[0], table: keyof typeof SYNC_COLUMNS): void {
-  if (states(args, ...SYNC_COLUMNS[table])) {
-    throw badInput('What ties this to GitHub is kept by the sync, and cannot be written.');
-  }
-}
-
-/**
  * A todo is split by its agent's run, and unsplit by `unsplitTodo`, so a plain
  * write cannot make or dissolve an umbrella.
  */
@@ -449,7 +426,6 @@ export const onWrite: NonNullable<BuildSchemaConfig['onWrite']> = {
   lanes: {
     before: async ({ args, context, tx }: WriteHookPayload) => {
       assertDoneFlagUntouched(args);
-      assertSyncColumnsUntouched(args, 'lanes');
       // Deleting a lane moves its todos (see `after`), which is history.
       await stampActor(tx, (context as Context).actor);
       await assertForeignKeysOwned(tx, context as Context, writtenRows(args), FOREIGN_KEYS.lanes);
@@ -481,7 +457,6 @@ export const onWrite: NonNullable<BuildSchemaConfig['onWrite']> = {
   projects: {
     before: async ({ args, context, tx }: WriteHookPayload) => {
       holdAiProjectWrite(args, context as Context);
-      assertSyncColumnsUntouched(args, 'projects');
       await assertForeignKeysOwned(tx, context as Context, writtenRows(args), FOREIGN_KEYS.projects);
     },
     after: async ({ args, context, tx }: WriteHookPayload) => {
@@ -499,7 +474,6 @@ export const onWrite: NonNullable<BuildSchemaConfig['onWrite']> = {
       assertIgnoreFlagFromPerson(args, context as Context);
       assertRunRequestUntouched(args);
       assertSplitUntouched(args);
-      assertSyncColumnsUntouched(args, 'todos');
       await assertForeignKeysOwned(tx, context as Context, writtenRows(args), FOREIGN_KEYS.todos);
       await stampActor(tx, (context as Context).actor);
     },

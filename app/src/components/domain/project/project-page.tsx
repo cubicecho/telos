@@ -4,7 +4,6 @@ import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { AiSetupChecklist } from '@/components/domain/ai/ai-setup-checklist';
 import type { ProjectActivity } from '@/components/domain/ai/project-activity';
-import { type GithubSource, GithubSourceBar } from '@/components/domain/github/github-source-bar';
 import { LabelBadge, type LabelSummary } from '@/components/domain/label/label-badge';
 import { LabelPicker } from '@/components/domain/label/label-picker';
 import { SaveTemplateDialog } from '@/components/domain/template/save-template-dialog';
@@ -26,7 +25,7 @@ import type { SlotNode } from '@/lib/utils';
 import { ProjectBar } from './project-bar';
 import { ProjectFormDialog } from './project-form-dialog';
 
-export interface ProjectOverviewData extends GithubSource {
+export interface ProjectOverviewData {
   id: string;
   name: string;
   description: string | null;
@@ -176,12 +175,7 @@ export function ProjectPage({
                 </>
               }
             />
-            {/* A followed project's board is GitHub's, so agents cannot work it yet: its strip says where it comes from instead. */}
-            {project.githubProjectId ? (
-              <GithubSourceBar project={project} />
-            ) : (
-              <ProjectBar project={project} activity={activity} />
-            )}
+            <ProjectBar project={project} activity={activity} />
 
             {/* Pinned with the header: what a header button did or failed to do
             is read from wherever the body has scrolled to. No row is drawn
@@ -212,9 +206,7 @@ export function ProjectPage({
         contentSlot={
           <>
             {/* In the body, so a list of steps does not take the board's height for good. */}
-            {project.githubProjectId ? null : (
-              <AiSetupChecklist className="mx-4 mt-4" projectId={project.id} projectAi={project.aiEnabled} />
-            )}
+            <AiSetupChecklist className="mx-4 mt-4" projectId={project.id} projectAi={project.aiEnabled} />
             {content}
           </>
         }

@@ -33,7 +33,6 @@ they go next.
 | `agent` | A run, while it is live | `/mcp` with the run token | Notes on its own todo; the todos under it and those its todo's runs made, in its own project (`run-reach.ts`). Its own todo only through its reply's outcome, which `finishRun` applies: a refine rewrites title, brief and acceptance. Never its own todo's lane, completion or dependencies directly |
 | `system` | The runner, or the server itself | `x-runner-key` | `RUNNER_MUTATIONS` only: claim, heartbeat and finish a run |
 | `anonymous` | Nobody signed in | — | Sign-in only |
-| `github` | A change pulled from a GitHub project a project follows | Never a request: a pull (`pullProject`, `followGithubProject`) names it on what it writes | In a project that follows GitHub: its lanes (from the field's options) and its todos' lane, title, description, completion and archive. Its moves are arrivals; they do not count as touched, and may move a blocked todo |
 
 `apiKey` and `agent` are the **AI actors** (`isAiActor`): they see only projects with AI on
 and todos not marked hands off, and every AI switch above them must be on.
@@ -123,10 +122,7 @@ not the AI switches, a blocker or the WIP limit.
 | Invariant | Enforced by |
 |---|---|
 | Every table is scoped to its owner | the ability's row rules (`auth/rows.ts`), as `scope` in `graphql/tenancy.ts`; `tenancy.test.ts`, `row-reach.test.ts` |
-| A todo with a lane is complete if and only if the lane is the done lane | `server/src/lanes.ts`, `assertCompletionMatchesLane`; a pull, `pullItems` |
-| After a pull, a project that follows GitHub has a lane per option of its field (after No status) and a todo per item, each where GitHub has it | `applySnapshot` in `server/src/github/pull.ts` |
-| What ties a row to GitHub is written by a pull only | `SYNC_COLUMNS` in `write-guards.ts` |
-| For now, only a pull changes the board of a project that follows GitHub (its todos' title, description, lane, completion, archive, parent and place, and its lanes' names, order and done lane), and its AI stays off | the `todos_follow_github`, `lanes_follow_github` and `projects_follow_github` triggers (follow_github_read_only migration); `readableRefusal` answers them as BAD_USER_INPUT |
+| A todo with a lane is complete if and only if the lane is the done lane | `server/src/lanes.ts`, `assertCompletionMatchesLane` |
 | At most one done lane per project; every project has a lane | `uq_lanes_project_done`; `seedMissingLanes`, last-lane delete refused |
 | An umbrella is completed only by its pieces, while it has open ones | `todos_settle_umbrella`; `assertNotBlocked`, `assertNoBlockedCompletions` |
 | A blocked todo is never completed or archived on success | `assertNotBlocked`, `assertNoBlockedCompletions`; `moveOn`, `archiveOn` in `runs.ts` |
@@ -160,33 +156,13 @@ the site.
   is told first whichever project it works in (a person edits them in Settings, and
   Reset goes back to the built-in default).
   Owner: `users`, `db/src/prompt-seeds.ts`.
-- **GitHub connection:** the GitHub account an account reads its GitHub projects through: a
-  classic token with the project scope, checked with GitHub when it is saved and never shown
-  again. Without the repo scope, items from private repositories are hidden from it.
-  Owner: `github_connections`, `server/src/github/connection.ts`.
 - **Project:** a set of lanes and the todos in them. It has its own AI mode (off, auto, one lane or follow),
   a description every agent working in it is given, a prompt (standing instructions to
   those agents, a person's only), and a new-todo lane.
   Owner: `projects`.
-- **Following GitHub:** a project made from a GitHub project takes its board from GitHub: the
-  options of one single-select field (Status, unless you pick another) are its lanes, after a
-  **No status** lane for items with none, and the project's items (issues, pull requests and
-  draft issues) are its todos, with their titles and bodies. One option is the done lane. Each
-  **pull** makes telos match GitHub, as GitHub, and changes nothing that already matches. Every
-  followed project is pulled every few minutes, or now with Sync now; a pull that cannot read
-  GitHub says why on the project. For now its board changes only on GitHub, and agents may not
-  work it; what is telos's own (acceptance, due dates, labels, notes, a lane's agent and limits)
-  a person still changes here, and the app offers nothing else: its board has no composers, menus
-  or dragging, its rows no checkbox, Archive or lane, its dialog sends no title or description, its
-  archive no Restore, and each card and row opens its item on GitHub.
-  Owner: `projects.githubProjectId`, `followGithubProject`, `pullProject`, `startGithubSync`
-  and `syncProject` in `server/src/github/`; `GITHUB_DEFAULTS.syncEveryMinutes`.
 - **Lane:** a column in a project. A lane can have an agent that works the todos in it,
   routes that say where they go next, a WIP limit and max attempts.
   Owner: `server/src/lanes.ts`.
-- **Retired lane:** in a project that follows GitHub, a lane whose option was removed on
-  GitHub. It keeps its agent and routes, holds no todos, is not shown, and is never where a
-  todo goes. A renamed option renames its lane instead. Owner: `lanes.retiredAt`.
 - **Done lane:** the one lane in a project where todos are complete. Moving a todo into
   it completes the todo, and moving it out reopens it. Owner: `lanes.isDone`.
 - **New-todo lane:** where a todo lands when nobody says where: one an agent or MCP
@@ -315,8 +291,7 @@ the site.
 ### Internals
 
 - **Actor:** who is making a change: a person (`user`), an API key, a run (`agent`), the
-  runner (`system`), GitHub (`github`, a change pulled from a GitHub project) or nobody.
-  Owner: `Actor` in `server/src/context.ts`; `ACTOR_KINDS` in `db/src/models/todo-notes.ts`.
+  runner (`system`) or nobody. Owner: `Actor` in `server/src/context.ts`.
 - **AI actor:** an API key or a run. Owner: `isAiActor` in `server/src/context.ts`.
 - **Ready:** a todo the runner would take now. Owner: `readyTodos` in
   `server/src/ready.ts`.

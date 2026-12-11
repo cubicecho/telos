@@ -1,15 +1,5 @@
 import { sql } from 'drizzle-orm';
-import {
-  type AnyPgColumn,
-  boolean,
-  check,
-  index,
-  pgTable,
-  text,
-  timestamp,
-  uniqueIndex,
-  uuid,
-} from 'drizzle-orm/pg-core';
+import { type AnyPgColumn, boolean, check, index, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 import { lanes } from './lanes.ts';
 import { users } from './users.ts';
@@ -44,23 +34,12 @@ export const projects = pgTable(
     // Unset, or a done lane, and they land in the first open
     // lane (findNewTodoLaneId).
     newTodoLaneId: uuid('new_todo_lane_id').references((): AnyPgColumn => lanes.id, { onDelete: 'set null' }),
-    // The GitHub project this one follows, when it follows one (server/src/github/): its node id, the
-    // single-select field whose options are its lanes, and where it is on GitHub. Null for a project
-    // kept only in telos. Written by the sync only (SYNC_COLUMNS in write-guards.ts).
-    githubProjectId: text('github_project_id'),
-    githubFieldId: text('github_field_id'),
-    githubUrl: text('github_url'),
-    // When the sync last read it, and why its last try failed, if it did.
-    githubSyncedAt: timestamp('github_synced_at', { withTimezone: true }),
-    githubSyncError: text('github_sync_error'),
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     index('idx_projects_user_id').on(t.userId),
-    // An account follows a GitHub project once.
-    uniqueIndex('uq_projects_user_github_project').on(t.userId, t.githubProjectId),
     check('ck_projects_run_mode', sql`${t.runMode} in ('auto', 'lane', 'follow')`),
   ],
 );
